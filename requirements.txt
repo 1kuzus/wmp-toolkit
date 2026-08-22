@@ -1,0 +1,3 @@
+frida==16.7.19
+websockets>=13
+capstone>=5,<6
