@@ -1,6 +1,6 @@
 RADIUM_KEYS = ("LoadStartHookOffset", "SceneGateOffset", "SceneChain", "CDPFilterHookOffset")
 
-TARGET_OSNAME = {"mac": "macos", "windows": "windows"}
+TARGET_OSNAME = {"mac": "macos", "windows": "windows", "linux": "linux"}
 
 
 def _present(entry, key):
