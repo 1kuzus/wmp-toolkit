@@ -86,30 +86,6 @@ macOS 的 Hardened Runtime 会阻止 Frida 注入 `WeChatAppEx`。需要先关�
 - `wmpdbg` 需在宿主机（而非 flatpak 沙箱内）运行；flatpak 微信进程对宿主机可见，可直接注入。
 - Frida 依赖 `ptrace`。若 `cat /proc/sys/kernel/yama/ptrace_scope` 为 `1` 且注入失败，可临时执行 `sudo sysctl -w kernel.yama.ptrace_scope=0`，或用 `sudo -E` 运行 `wmpdbg`。
 
-### Linux（Flatpak 微信）
-
-支持 Flathub 的 [`com.tencent.WeChat`](https://flathub.org/apps/com.tencent.WeChat)（4.x，x86_64）。
-
-1. 登录微信，打开任意小程序一次，确保 `WeChatAppEx` 进程已启动。
-2. 从 flatpak 安装目录中的 `WeChatAppEx` ELF 中提取偏移并写入 `config.json`：
-
-   ```bash
-   python -m configure --target linux
-   ```
-
-3. 启动调试服务：
-
-   ```bash
-   python -m wmpdbg --target linux
-   ```
-
-4. 打开或重新进入目标小程序，并按照[连接 DevTools](#连接-devtools)中的说明开始调试。
-
-注意事项：
-
-- `wmpdbg` 需在宿主机（而非 flatpak 沙箱内）运行；flatpak 微信进程对宿主机可见，可直接注入。
-- Frida 依赖 `ptrace`。若 `cat /proc/sys/kernel/yama/ptrace_scope` 为 `1` 且注入失败，可临时执行 `sudo sysctl -w kernel.yama.ptrace_scope=0`，或用 `sudo -E` 运行 `wmpdbg`。
-
 ### Android
 
 Android 不需要运行 `configure`。设备需要已获取 root 权限、已启用 USB 调试，并通过 USB 连接到运行 `wmpdbg` 的计算机。
