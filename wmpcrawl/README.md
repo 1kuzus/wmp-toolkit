@@ -11,35 +11,36 @@
 3. 确认 ADB 已识别设备，并查看设备 ABI：
 
    ```bash
-    adb devices
-    adb shell getprop ro.product.cpu.abi
+   adb devices
+   adb shell getprop ro.product.cpu.abi
    ```
 
 4. 从 [Frida 16.7.19 Release](https://github.com/frida/frida/releases/tag/16.7.19) 下载与设备 ABI 对应的 `frida-server`。
-   | 设备 ABI | 下载文件 |
+
+   | 设备 ABI      | 下载文件                                 |
    | ------------- | ---------------------------------------- |
-   | `arm64-v8a` | `frida-server-16.7.19-android-arm64.xz` |
-   | `armeabi-v7a` | `frida-server-16.7.19-android-arm.xz` |
-   | `x86_64` | `frida-server-16.7.19-android-x86_64.xz` |
-   | `x86` | `frida-server-16.7.19-android-x86.xz` |
+   | `arm64-v8a`   | `frida-server-16.7.19-android-arm64.xz`  |
+   | `armeabi-v7a` | `frida-server-16.7.19-android-arm.xz`    |
+   | `x86_64`      | `frida-server-16.7.19-android-x86_64.xz` |
+   | `x86`         | `frida-server-16.7.19-android-x86.xz`    |
 
 5. 解压下载的 `.xz` 文件（以 `arm64-v8a` 为例），推送到设备并以 root 权限启动：
 
    ```bash
-    adb push frida-server-16.7.19-android-arm64 /data/local/tmp/frida-server-16.7.19
-    adb shell "su -c 'chmod 755 /data/local/tmp/frida-server-16.7.19'"
-    adb shell "su -c '/data/local/tmp/frida-server-16.7.19 >/dev/null 2>&1 &'"
+   adb push frida-server-16.7.19-android-arm64 /data/local/tmp/frida-server-16.7.19
+   adb shell "su -c 'chmod 755 /data/local/tmp/frida-server-16.7.19'"
+   adb shell "su -c '/data/local/tmp/frida-server-16.7.19 >/dev/null 2>&1 &'"
    ```
 
 6. 在 PC 端安装依赖：
 
    ```bash
-    python -m venv .venv
+   python -m venv .venv
 
-    source .venv/bin/activate  # macOS / Linux
-    # .venv\Scripts\activate   # Windows
+   source .venv/bin/activate  # macOS / Linux
+   # .venv\Scripts\activate   # Windows
 
-    python -m pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    ```
 
 7. 启动服务：
@@ -74,8 +75,8 @@ http://localhost:5100/search?q=医院&page=2
 http://localhost:5100/search?q=服务&type=raw
 ```
 
-- 微信服务端固定返回 20 条数据，客户端只能传入分页，无法设置每页数据条数
-- 该接口能力等价于微信客户端中「发现 > 搜一搜 > 账号 > 小程序」的搜索功能
+- 微信服务端固定返回 20 条数据，客户端只能传入分页，无法设置每页数据条数。
+- 该接口能力等价于微信客户端中「发现 > 搜一搜 > 账号 > 小程序」的搜索功能。
 
 ![](../images/wmpcrawl-search.png)
 
@@ -145,6 +146,7 @@ http://localhost:5100/pkg?appid=wx...&package_type=4&module=__APP__
 http://localhost:5100/pkg?appid=wx...&package_type=4&module=/subpkg/
 http://localhost:5100/pkg?appid=wx...&package_type=6
 http://localhost:5100/pkg?appid=wx...&package_type=0&encrypt=1
+http://localhost:5100/pkg?appid=wx...&version=100
 ```
 
 ![](../images/wmpcrawl-pkg-1.png)

@@ -12,7 +12,7 @@
 
 ## wmpcrawl
 
-`wmpcrawl` 通过 Frida Hook 将微信 Android 客户端的**小程序搜索、小程序元信息查询、小程序源码包（**`.wxapkg`**）下载地址查询**相关 CGI 反向代理为本地 HTTP API。
+`wmpcrawl` 通过 Frida Hook 将微信 Android 客户端的**小程序搜索、小程序元信息查询、小程序源码包（`.wxapkg`）下载地址查询**相关 CGI 反向代理为本地 HTTP API。
 
 ### 根据关键词爬取小程序 AppID
 
@@ -28,7 +28,7 @@
 
 ### 根据 AppID 爬取源码包（`.wxapkg`）下载地址
 
-爬取小程序全量源码包（主包+分包+插件）下载地址；也支持按需爬取不同包类型、爬取小程序历史版本（详见 [wmpcrawl](wmpcrawl/README.md#get-pkg)）。
+爬取小程序全量源码包（主包 + 分包 + 插件）下载地址；也支持按需爬取不同包类型、爬取小程序历史版本（详见 [wmpcrawl](wmpcrawl/README.md#get-pkg)）。
 
 ![](images/wmpcrawl-pkg-1.png)
 ![](images/wmpcrawl-pkg-2.png)
