@@ -1,0 +1,21 @@
+{
+  "ports": {
+    "cdp_port": 62000
+  },
+  "radium": {
+    "macos": {
+      "14304": {
+        "LoadStartHookOffset": "0x4622568",
+        "SceneGateOffset": "0x74c0eb4",
+        "CDPFilterHookOffset": "0x74b2638",
+        "SceneChain": [
+          8,
+          1336,
+          16,
+          488
+        ]
+      }
+    },
+    "windows": {}
+  }
+}

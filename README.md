@@ -1,168 +1,63 @@
-# wmpdbg（WeChat Mini Program Debugger）
+# wmp-toolkit
+
+`wmp-toolkit` 是面向微信小程序的逆向分析与安全研究工具箱，包含三个独立的工具：
+
+| 工具                           | 主要能力                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [wmpcrawl](wmpcrawl/README.md) | 根据关键词爬取小程序 AppID、根据 AppID 爬取小程序元信息、根据 AppID 爬取源码包（`.wxapkg`）下载地址 |
+| [wmpdec](wmpdec/README.md)     | 将 `.wxapkg` 包反编译为小程序项目源码；支持新式 Glass-easel / Skyline 模板反编译为 WXML             |
+| [wmpdbg](wmpdbg/README.md)     | 开启微信小程序逻辑层调试并桥接至标准 Chrome DevTools，支持 Windows、macOS 与 Android 三端           |
+
+---
+
+## wmpcrawl
+
+`wmpcrawl` 通过 Frida Hook 将微信 Android 客户端的**小程序搜索、小程序元信息查询、小程序源码包（**`.wxapkg`**）下载地址查询**相关 CGI 反向代理为本地 HTTP API。
+
+### 根据关键词爬取小程序 AppID
+
+能力等价于微信客户端中「发现 > 搜一搜 > 账号 > 小程序」的搜索功能。
+
+![](images/wmpcrawl-search.png)
+
+### 根据 AppID 爬取小程序元信息
+
+爬取小程序认证主体、白名单配置、分包信息、小程序类目等元信息。
+
+![](images/wmpcrawl-appinfo.png)
+
+### 根据 AppID 爬取源码包（`.wxapkg`）下载地址
+
+爬取小程序全量源码包（主包+分包+插件）下载地址；也支持按需爬取不同包类型、爬取小程序历史版本（详见 [wmpcrawl](wmpcrawl/README.md#get-pkg)）。
+
+![](images/wmpcrawl-pkg-1.png)
+![](images/wmpcrawl-pkg-2.png)
+
+---
+
+## wmpdec
+
+`wmpdec` 是一个小程序反编译工具，用于从 `.wxapkg` 包中还原出小程序项目代码。
+
+![](images/wmpdec-speed.svg)
+![](images/wmpdec-quality.svg)
+
+- **反编译效率与内存开销优化**：基于 Acorn 词法流式扫描与语法树分析提取业务 JS，避免在反编译大型小程序包（如 50MB 以上）时静态方案将全量 `app-service.js` 加载到内存导致内存开销过大，同时避免动态方案因为缺失微信运行时环境与基础库接口、或顶层脚本触发运行时异常导致异常退出。
+- **支持 Glass-easel / Skyline 模板反编译为 WXML**：支持新式 Glass-easel / Skyline 的 `batchAddCompiledTemplate` 模板静态反编译。
+- **优化了经典 WCC WXML 模板反编译、WXS 脚本提取、动态注入配置还原能力**。
+
+---
+
+## wmpdbg
 
 `wmpdbg` 是一个用于开启**微信小程序逻辑层调试**并将其连接到 Chrome DevTools 的命令行工具，支持 Windows、macOS 和 Android 平台的微信客户端。
 
-![](demo.png)
+![](images/wmpdbg-demo.png)
 
-## 安装
+- **多平台统一**：Windows、macOS 和 Android 使用各自的调试 `Provider`，共用 `wmpdbg` CLI、本地 CDP 服务和 DevTools 入口，无需针对不同平台维护和使用多套工具。
+- **自动提取桌面端偏移**：`configure` 模块可从桌面端微信二进制文件中自动提取 Frida 注入所需的 Hook 地址等偏移配置，不再依赖社区持续维护偏移表。
+- **支持 Android 端小程序逻辑层调试**。
 
-```bash
-python -m venv .venv
+---
 
-source .venv/bin/activate  # macOS / Linux
-# .venv\Scripts\activate   # Windows
-
-python -m pip install -r requirements.txt
-```
-
-## 使用
-
-### Windows
-
-1. 登录微信。首次安装或更新微信后，需要先打开任意小程序，确保微信已解压 `flue.dll` 并启动 `WeChatAppEx` 进程。
-2. 从当前构建版本的 `flue.dll` 中提取调试所需的偏移常量，并写入 `config.json`：
-
-   ```bash
-   python -m configure --target windows
-   ```
-
-3. 启动调试服务：
-
-   ```bash
-   python -m wmpdbg --target windows
-   ```
-
-4. 打开或重新进入目标小程序，并按照[连接 DevTools](#连接-devtools)中的说明开始调试。
-
-### macOS
-
-macOS 的 Hardened Runtime 会阻止 Frida 注入 `WeChatAppEx`。需要先关闭系统完整性保护（SIP），具体步骤如下：
-
-1. 将 Mac 关机，然后长按电源键，直到出现启动选项。
-2. 选择“选项”并点按“继续”，进入 [macOS 恢复模式](https://support.apple.com/102518)。
-3. 在菜单栏点按“实用工具”，选择“终端”，执行 `csrutil disable`。
-4. 重新启动 macOS。可执行 `csrutil status`，确认 SIP 已处于 `disabled` 状态。
-
-完成准备后：
-
-1. 登录微信并打开任意小程序。
-2. 从 `WeChatAppEx Framework` 中提取调试所需的偏移配置，并按构建版本写入 `config.json`：
-
-   ```bash
-   python -m configure --target mac
-   ```
-
-3. 启动调试服务：
-
-   ```bash
-   python -m wmpdbg --target mac
-   ```
-
-4. 打开或重新进入目标小程序，并按照[连接 DevTools](#连接-devtools)中的说明开始调试。
-
-不再使用本工具时，可再次进入恢复模式并执行 `csrutil enable`，重新启用 SIP。
-
-### Android
-
-Android 不需要运行 `configure`。设备需要已获取 root 权限、已启用 USB 调试，并通过 USB 连接到运行 `wmpdbg` 的计算机。
-
-1. 确认 ADB 已识别设备，并查看设备 ABI：
-
-   ```bash
-   adb devices
-   adb shell getprop ro.product.cpu.abi
-   ```
-
-2. 从 [Frida 16.7.19 Release](https://github.com/frida/frida/releases/tag/16.7.19) 下载与设备 ABI 对应的 `frida-server`。客户端依赖为 `frida==16.7.19`，服务端尽量使用相同版本。
-
-   | 设备 ABI      | 下载文件                                 |
-   | ------------- | ---------------------------------------- |
-   | `arm64-v8a`   | `frida-server-16.7.19-android-arm64.xz`  |
-   | `armeabi-v7a` | `frida-server-16.7.19-android-arm.xz`    |
-   | `x86_64`      | `frida-server-16.7.19-android-x86_64.xz` |
-   | `x86`         | `frida-server-16.7.19-android-x86.xz`    |
-
-3. 解压下载的 `.xz` 文件（以 `arm64-v8a` 为例），推送到设备并以 root 权限启动：
-
-   ```bash
-   adb push frida-server-16.7.19-android-arm64 /data/local/tmp/frida-server-16.7.19
-   adb shell "su -c 'chmod 755 /data/local/tmp/frida-server-16.7.19'"
-   adb shell "su -c '/data/local/tmp/frida-server-16.7.19 >/dev/null 2>&1 &'"
-   ```
-
-4. 启动 `wmpdbg` 调试服务：
-
-   ```bash
-   python -m wmpdbg --target android
-   ```
-
-5. 打开目标小程序，工具会自动选择前台的 `appbrand` 进程。按照[连接 DevTools](#连接-devtools)中的说明开始调试。
-
-### 连接 DevTools
-
-启动调试服务后，在 Chromium 浏览器地址栏中打开终端输出的地址。使用默认端口时，地址为：
-
-```text
-devtools://devtools/bundled/inspector.html?ws=127.0.0.1:62000
-```
-
-## CLI
-
-### `configure`
-
-从桌面端微信二进制文件中提取当前构建版本所需的偏移，并写入 `config.json`。该命令仅用于调试 Windows 或 macOS 平台的微信小程序，Android 无需执行。
-
-```text
-python -m configure --target {mac,windows} [--binary PATH] [--build BUILD]
-```
-
-| 参数       | 是否必填 | 说明                                               |
-| ---------- | -------- | -------------------------------------------------- |
-| `--target` | 是       | 目标平台，可选值为 `mac` 或 `windows`。            |
-| `--binary` | 否       | 手动指定二进制文件路径，默认自动探测。             |
-| `--build`  | 否       | 手动指定 WeChatAppEx/Radium 构建号，默认自动探测。 |
-
-提取结果会合并到 `config.json` 的 `radium.<platform>.<build>` 节点。一般无需手动编辑该文件；微信更新后，应重新运行对应平台的 `configure` 命令。
-
-示例：
-
-```bash
-python -m configure --target mac
-python -m configure --target mac --binary "/Applications/WeChat.app/Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/WeChatAppEx Framework.framework/Versions/C/WeChatAppEx Framework"
-python -m configure --target windows --binary "C:\Users\<username>\AppData\Roaming\Tencent\xwechat\xplugin\Plugins\RadiumWMPF\25297\extracted\runtime\flue.dll" --build 25297
-```
-
-### `wmpdbg`
-
-启动目标平台的调试服务和本地 CDP 端点。
-
-```text
-python -m wmpdbg --target {mac,windows,android} [--cdp-port PORT] [--process PROCESS]
-```
-
-| 参数         | 是否必填 | 说明                                                         |
-| ------------ | -------- | ------------------------------------------------------------ |
-| `--target`   | 是       | 目标平台，可选值为 `mac`、`windows` 或 `android`。           |
-| `--cdp-port` | 否       | 本地 CDP 端口，默认值为 `62000`（从 `config.json` 中读取）。 |
-| `--process`  | 否       | 手动指定进程PID或进程名，默认自动探测。                      |
-
-示例：
-
-```bash
-python -m wmpdbg --target mac
-python -m wmpdbg --target mac --cdp-port 62001
-python -m wmpdbg --target windows --process 12345
-python -m wmpdbg --target android --process com.tencent.mm:appbrand1
-```
-
-## 参考与改进
-
-- [evi0s/WMPFDebugger](https://github.com/evi0s/WMPFDebugger)
-- [chain00x/WMPFDebugger-arm](https://github.com/chain00x/WMPFDebugger-arm)
-- [Spade-sec/First](https://github.com/Spade-sec/First)
-
-本仓库在上述社区项目的基础上，主要做了以下改进：
-
-1. **多平台统一**：Windows、macOS 和 Android 使用各自的调试 `Provider`，共用 `wmpdbg` CLI、本地 CDP 服务和 DevTools 入口，无需针对不同平台维护和使用多套工具。
-2. **自动提取桌面端偏移**：`configure` 模块可从桌面端微信二进制文件中自动提取 Frida 注入所需的 Hook 地址等偏移配置，不再依赖社区持续维护偏移表。
-3. **支持 Android 端小程序逻辑层调试**。
+本项目仅用于安全研究、授权测试与技术学习交流。

@@ -1,0 +1,24 @@
+{
+  "name": "wmpdec",
+  "version": "3.2.3",
+  "license": "GPL-3.0-or-later",
+  "description": "Offline static unpacker for WeChat mini programs and games",
+  "bin": {
+    "wmpdec": "cli.js"
+  },
+  "main": "index.js",
+  "files": [
+    "cli.js",
+    "index.js",
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "acorn": "8.18.0"
+  }
+}

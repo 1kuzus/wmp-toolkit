@@ -1,9 +1,0 @@
-{
-  "ports": {
-    "cdp_port": 62000
-  },
-  "radium": {
-    "macos": {},
-    "windows": {}
-  }
-}

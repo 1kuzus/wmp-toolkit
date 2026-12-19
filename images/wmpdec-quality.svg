@@ -1,0 +1,277 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1154" height="512" viewBox="0 0 1154 512">
+  <defs>
+    <clipPath id="q-clip"><rect x="12" y="12" width="1130" height="488" rx="10" ry="10"/></clipPath>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Segoe UI', sans-serif; }
+      .mono { font-family: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    </style>
+  </defs>
+  <rect width="1154" height="512" fill="#ffffff"/>
+  <g clip-path="url(#q-clip)">
+    <rect x="12" y="12" width="1130" height="488" fill="#fcfdff"/>
+    <rect x="12" y="12" width="1130" height="40" fill="#f1f5f9"/>
+    <rect x="218" y="12" width="132" height="40" fill="#eef2ff"/>
+    <rect x="218" y="52" width="132" height="448" fill="#f5f7ff" fill-opacity="0.55"/>
+    <text x="26" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155">评测维度</text>
+    <text x="284" y="36.5" class="sans" font-size="12" font-weight="700" fill="#4f46e5" text-anchor="middle">wmpdec</text>
+    <text x="416" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">wedecode</text>
+    <text x="548" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">wxappUnpacker</text>
+    <text x="680" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">gwxapkg</text>
+    <text x="812" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">seeWxapkg</text>
+    <text x="944" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">killwxapkg</text>
+    <text x="1076" y="36.5" class="sans" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">unveilr</text>
+    <line x1="12" y1="52" x2="1142" y2="52" stroke="#e2e8f0" stroke-width="1"/>
+    <rect x="26" y="63" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="75.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">1</text>
+    <text x="50" y="76.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">主包 JS</text>
+    <text x="26" y="95" class="sans" font-size="11" fill="#64748b">主包页面脚本</text>
+    <text x="232" y="77" class="mono" font-size="11.5" font-weight="700" fill="#059669">19/19</text>
+    <text x="336" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="83" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="83" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="77" class="mono" font-size="11.5" font-weight="700" fill="#059669">19/19</text>
+    <text x="468" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="364" y="83" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="364" y="83" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="496" y="77" class="mono" font-size="11.5" font-weight="700" fill="#059669">19/19</text>
+    <text x="600" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="496" y="83" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="496" y="83" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="628" y="77" class="mono" font-size="11.5" font-weight="700" fill="#b45309">15/19</text>
+    <text x="732" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">78.9%</text>
+    <rect x="628" y="83" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="628" y="83" width="82.11" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="760" y="77" class="mono" font-size="11.5" font-weight="700" fill="#b45309">11/19</text>
+    <text x="864" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">57.9%</text>
+    <rect x="760" y="83" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="760" y="83" width="60.21" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="892" y="77" class="mono" font-size="11.5" font-weight="700" fill="#b45309">13/19</text>
+    <text x="996" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">68.4%</text>
+    <rect x="892" y="83" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="892" y="83" width="71.16" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="1024" y="77" class="mono" font-size="11.5" font-weight="700" fill="#b45309">15/19</text>
+    <text x="1128" y="77" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">78.9%</text>
+    <rect x="1024" y="83" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="83" width="82.11" height="7" rx="3.5" fill="#f59e0b"/>
+    <line x1="12" y1="108" x2="1142" y2="108" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="119" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="131.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">2</text>
+    <text x="50" y="132.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">分包 JS</text>
+    <text x="26" y="151" class="sans" font-size="11" fill="#64748b">分包页面脚本</text>
+    <text x="232" y="133" class="mono" font-size="11.5" font-weight="700" fill="#059669">17/17</text>
+    <text x="336" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="139" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="139" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="133" class="mono" font-size="11.5" font-weight="700" fill="#059669">17/17</text>
+    <text x="468" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="364" y="139" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="364" y="139" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="496" y="133" class="mono" font-size="11.5" font-weight="700" fill="#059669">17/17</text>
+    <text x="600" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="496" y="139" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="496" y="139" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="628" y="133" class="mono" font-size="11.5" font-weight="700" fill="#b45309">10/17</text>
+    <text x="732" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">58.8%</text>
+    <rect x="628" y="139" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="628" y="139" width="61.18" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="760" y="133" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">7/17</text>
+    <text x="864" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">41.2%</text>
+    <rect x="760" y="139" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="760" y="139" width="42.82" height="7" rx="3.5" fill="#f97316"/>
+    <text x="892" y="133" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">7/17</text>
+    <text x="996" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">41.2%</text>
+    <rect x="892" y="139" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="892" y="139" width="42.82" height="7" rx="3.5" fill="#f97316"/>
+    <text x="1024" y="133" class="mono" font-size="11.5" font-weight="700" fill="#b45309">11/17</text>
+    <text x="1128" y="133" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">64.7%</text>
+    <rect x="1024" y="139" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="139" width="67.29" height="7" rx="3.5" fill="#f59e0b"/>
+    <line x1="12" y1="164" x2="1142" y2="164" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="175" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="187.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">3</text>
+    <text x="50" y="188.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">插件 JS</text>
+    <text x="26" y="207" class="sans" font-size="11" fill="#64748b">插件内脚本</text>
+    <text x="232" y="189" class="mono" font-size="11.5" font-weight="700" fill="#059669">16/16</text>
+    <text x="336" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="195" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="195" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="189" class="mono" font-size="11.5" font-weight="700" fill="#059669">16/16</text>
+    <text x="468" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="364" y="195" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="364" y="195" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="496" y="189" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="600" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="496" y="195" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="628" y="189" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">3/16</text>
+    <text x="732" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">18.8%</text>
+    <rect x="628" y="195" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="628" y="195" width="19.5" height="7" rx="3.5" fill="#f97316"/>
+    <text x="760" y="189" class="mono" font-size="11.5" font-weight="700" fill="#b45309">9/16</text>
+    <text x="864" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">56.3%</text>
+    <rect x="760" y="195" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="760" y="195" width="58.5" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="892" y="189" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="996" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="892" y="195" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="1024" y="189" class="mono" font-size="11.5" font-weight="700" fill="#b45309">12/16</text>
+    <text x="1128" y="189" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">75.0%</text>
+    <rect x="1024" y="195" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="195" width="78" height="7" rx="3.5" fill="#f59e0b"/>
+    <line x1="12" y1="220" x2="1142" y2="220" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="231" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="243.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">4</text>
+    <text x="50" y="244.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">WXML classic</text>
+    <text x="26" y="263" class="sans" font-size="11" fill="#64748b">经典 WCC 模板</text>
+    <text x="232" y="245" class="mono" font-size="11.5" font-weight="700" fill="#059669">24/24</text>
+    <text x="336" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="251" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="251" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="245" class="mono" font-size="11.5" font-weight="700" fill="#b45309">20/24</text>
+    <text x="468" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">83.3%</text>
+    <rect x="364" y="251" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="364" y="251" width="86.67" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="496" y="245" class="mono" font-size="11.5" font-weight="700" fill="#b45309">17/24</text>
+    <text x="600" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">70.8%</text>
+    <rect x="496" y="251" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="496" y="251" width="73.67" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="628" y="245" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/24</text>
+    <text x="732" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="628" y="251" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="760" y="245" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">9/24</text>
+    <text x="864" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">37.5%</text>
+    <rect x="760" y="251" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="760" y="251" width="39" height="7" rx="3.5" fill="#f97316"/>
+    <text x="892" y="245" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/24</text>
+    <text x="996" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="892" y="251" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="1024" y="245" class="mono" font-size="11.5" font-weight="700" fill="#b45309">13/24</text>
+    <text x="1128" y="245" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">54.2%</text>
+    <rect x="1024" y="251" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="251" width="56.33" height="7" rx="3.5" fill="#f59e0b"/>
+    <line x1="12" y1="276" x2="1142" y2="276" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="287" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="299.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">5</text>
+    <text x="50" y="300.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">WXML modern</text>
+    <text x="26" y="319" class="sans" font-size="11" fill="#64748b">Glass-easel 模板</text>
+    <text x="232" y="301" class="mono" font-size="11.5" font-weight="700" fill="#059669">16/16</text>
+    <text x="336" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="307" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="307" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="468" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="364" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="496" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="600" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="496" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="628" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="732" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="628" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="760" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="864" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="760" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="892" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="996" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="892" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="1024" y="301" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/16</text>
+    <text x="1128" y="301" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="1024" y="307" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <line x1="12" y1="332" x2="1142" y2="332" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="343" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="355.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">6</text>
+    <text x="50" y="356.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">WXSS</text>
+    <text x="26" y="375" class="sans" font-size="11" fill="#64748b">全局/页面/组件/插件样式</text>
+    <text x="232" y="357" class="mono" font-size="11.5" font-weight="700" fill="#059669">20/20</text>
+    <text x="336" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="363" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="363" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="357" class="mono" font-size="11.5" font-weight="700" fill="#059669">20/20</text>
+    <text x="468" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="364" y="363" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="364" y="363" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="496" y="357" class="mono" font-size="11.5" font-weight="700" fill="#b45309">17/20</text>
+    <text x="600" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">85.0%</text>
+    <rect x="496" y="363" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="496" y="363" width="88.4" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="628" y="357" class="mono" font-size="11.5" font-weight="700" fill="#b45309">18/20</text>
+    <text x="732" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">90.0%</text>
+    <rect x="628" y="363" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="628" y="363" width="93.6" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="760" y="357" class="mono" font-size="11.5" font-weight="700" fill="#b45309">13/20</text>
+    <text x="864" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">65.0%</text>
+    <rect x="760" y="363" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="760" y="363" width="67.6" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="892" y="357" class="mono" font-size="11.5" font-weight="700" fill="#b45309">18/20</text>
+    <text x="996" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">90.0%</text>
+    <rect x="892" y="363" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="892" y="363" width="93.6" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="1024" y="357" class="mono" font-size="11.5" font-weight="700" fill="#b45309">16/20</text>
+    <text x="1128" y="357" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">80.0%</text>
+    <rect x="1024" y="363" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="363" width="83.2" height="7" rx="3.5" fill="#f59e0b"/>
+    <line x1="12" y1="388" x2="1142" y2="388" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="399" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="411.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">7</text>
+    <text x="50" y="412.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">WXScript</text>
+    <text x="26" y="431" class="sans" font-size="11" fill="#64748b">外链与内联 WXS</text>
+    <text x="232" y="413" class="mono" font-size="11.5" font-weight="700" fill="#059669">18/18</text>
+    <text x="336" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="419" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="419" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="413" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">8/18</text>
+    <text x="468" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">44.4%</text>
+    <rect x="364" y="419" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="364" y="419" width="46.22" height="7" rx="3.5" fill="#f97316"/>
+    <text x="496" y="413" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">6/18</text>
+    <text x="600" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">33.3%</text>
+    <rect x="496" y="419" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="496" y="419" width="34.67" height="7" rx="3.5" fill="#f97316"/>
+    <text x="628" y="413" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/18</text>
+    <text x="732" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="628" y="419" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="760" y="413" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">3/18</text>
+    <text x="864" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">16.7%</text>
+    <rect x="760" y="419" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="760" y="419" width="17.33" height="7" rx="3.5" fill="#f97316"/>
+    <text x="892" y="413" class="mono" font-size="11.5" font-weight="600" fill="#94a3b8">0/18</text>
+    <text x="996" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">0%</text>
+    <rect x="892" y="419" width="104" height="7" rx="3.5" fill="#e2e8f0"/>
+    <text x="1024" y="413" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">5/18</text>
+    <text x="1128" y="413" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">27.8%</text>
+    <rect x="1024" y="419" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="1024" y="419" width="28.89" height="7" rx="3.5" fill="#f97316"/>
+    <line x1="12" y1="444" x2="1142" y2="444" stroke="#f1f5f9" stroke-width="1"/>
+    <rect x="26" y="455" width="18" height="18" rx="5" fill="#f1f5f9"/>
+    <text x="35" y="467.8" class="mono" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="middle">8</text>
+    <text x="50" y="468.5" class="sans" font-size="13" font-weight="700" fill="#0f172a">Config</text>
+    <text x="26" y="487" class="sans" font-size="11" fill="#64748b">JSON 配置</text>
+    <text x="232" y="469" class="mono" font-size="11.5" font-weight="700" fill="#059669">20/20</text>
+    <text x="336" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">100%</text>
+    <rect x="232" y="475" width="104" height="7" rx="3.5" fill="#d1fae5"/>
+    <rect x="232" y="475" width="104" height="7" rx="3.5" fill="#10b981"/>
+    <text x="364" y="469" class="mono" font-size="11.5" font-weight="700" fill="#b45309">17/20</text>
+    <text x="468" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">85.0%</text>
+    <rect x="364" y="475" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="364" y="475" width="88.4" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="496" y="469" class="mono" font-size="11.5" font-weight="700" fill="#b45309">15/20</text>
+    <text x="600" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">75.0%</text>
+    <rect x="496" y="475" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="496" y="475" width="78" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="628" y="469" class="mono" font-size="11.5" font-weight="700" fill="#b45309">15/20</text>
+    <text x="732" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">75.0%</text>
+    <rect x="628" y="475" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="628" y="475" width="78" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="760" y="469" class="mono" font-size="11.5" font-weight="700" fill="#c2410c">6/20</text>
+    <text x="864" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">30.0%</text>
+    <rect x="760" y="475" width="104" height="7" rx="3.5" fill="#ffedd5"/>
+    <rect x="760" y="475" width="31.2" height="7" rx="3.5" fill="#f97316"/>
+    <text x="892" y="469" class="mono" font-size="11.5" font-weight="700" fill="#b45309">15/20</text>
+    <text x="996" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">75.0%</text>
+    <rect x="892" y="475" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="892" y="475" width="78" height="7" rx="3.5" fill="#f59e0b"/>
+    <text x="1024" y="469" class="mono" font-size="11.5" font-weight="700" fill="#b45309">12/20</text>
+    <text x="1128" y="469" class="mono" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="end">60.0%</text>
+    <rect x="1024" y="475" width="104" height="7" rx="3.5" fill="#fef3c7"/>
+    <rect x="1024" y="475" width="62.4" height="7" rx="3.5" fill="#f59e0b"/>
+  </g>
+  <rect x="12.5" y="12.5" width="1129" height="487" rx="10" ry="10" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+</svg>

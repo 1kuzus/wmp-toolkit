@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+DOC = """\
+================[快速使用]================
+GET /search?q=...&page=0
+
+GET /pkg?appid=wx...
+GET /pkg?appid=wx1...,wx2...
+
+GET /appinfo?appid=wx...
+
+
+================[完整说明]================
+GET /search?q=<keyword>&page=0[&type=raw]
+GET /pkg?appid=<id1>[,<id2>,...][&package_type=0][&module=<name>][&encrypt=0][&version=0]
+GET /appinfo?appid=<id>
+
+[GET /search]
+  Param  Required  Default  Desc
+  -----  --------  -------  -------------------------------------------
+  q      yes       -        搜索关键词
+  page   no        0        页码 (offset = page * 20)
+  type   no        -        传 raw 返回微信原始 JSON, 不传返回解析列表
+
+  示例:
+    GET /search?q=医院&page=0
+    GET /search?q=医院&page=0&type=raw
+
+[GET /pkg]
+  Param         Required  Default  Desc
+  ------------  --------  -------  -------------------------------------------
+  appid         yes       -        单个或逗号分隔多个 AppID
+  package_type  no        0        包类型 (整数)
+  module        no        null     模块名 (字符串)
+  encrypt       no        0        0=明文v0, 1=混合加密v1
+  version       no        0        版本 (整数, 0=拉取最新版)
+
+  package_type:
+  Type  Module    Format    Desc
+  ----  --------  --------  -------------------------------------------
+  0     omit      wxapkg    全量整包 (主包 + 分包 + 捆绑插件)
+  2     omit      wxapkg    Widget 包 (/widget.js, 极少见)
+  4     required  wxapkg    单模块/分包 (含捆绑插件)
+  6     omit      wxapkg    独立插件包 (__PLUGINCODE__)
+  8     omit      protobuf  JS SourceMap (/__FULL__/app-service.js.map)
+  12    omit      wxapkg    去单插件整包
+  13    required  wxapkg    去单插件单模块
+  15    omit      json      sitemap.json
+  22    omit      wxapkg    去多插件整包
+  23    required  wxapkg    去多插件单模块
+  28    omit      protobuf  插件调用元数据
+  999   omit      wxapkg    未编译源码包 (.wxml/.wxss/.js/.json, 极少见)
+
+  说明:
+  - 批次内含非法 appid 时, 整批 CGI 返回 cgiErrCode=-10002.
+  - 对未发布插件的 appid 传 package_type=6 时, 整批 CGI 返回 cgiErrCode=-217.
+  - 对 8/15/22/28 传 module=__APP__ 时 CGI 虽返回 md5, 但 CDN 返回 HTTP 404.
+  - appinfo 中的 16/17/24/25 为 0/4/22/23 的 v1 加密版, 直接传作 package_type 返回空 md5,
+    需传对应基础类型并配合 encrypt=1 获取.
+
+  示例:
+    GET /pkg?appid=wx1...,wx2...
+    GET /pkg?appid=wx...&package_type=4&module=__APP__
+    GET /pkg?appid=wx...&package_type=4&module=/subpkg/
+    GET /pkg?appid=wx...&package_type=6
+    GET /pkg?appid=wx...&package_type=0&encrypt=1
+
+[GET /appinfo]
+  Param  Required  Default  Desc
+  -----  --------  -------  -------------------------------------------
+  appid  yes       -        单个 AppID
+
+  示例:
+    GET /appinfo?appid=wx...
+"""
+
+import frida
+import json
+import os
+import re
+import sys
+import threading
+import time
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+HOOK_JS = os.path.join(SCRIPT_DIR, "hook.js")
+PACKAGE = "com.tencent.mm"
+PORT = 5100
+SEARCH_TIMEOUT = 30.0
+PKG_TIMEOUT = 60.0
+APPINFO_TIMEOUT = 30.0
+INIT_TIMEOUT = 60
+
+script = None
+init_event = threading.Event()
+init_result: dict = {}
+
+pending: dict[str, dict] = {}
+pending_lock = threading.Lock()
+search_lock = threading.Lock()
+pkg_lock = threading.Lock()
+appinfo_lock = threading.Lock()
+
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def on_message(message, _data):
+    if message["type"] != "send":
+        print(f"[frida-err] {message.get('description', message)}", flush=True)
+        return
+
+    payload = message["payload"]
+    if isinstance(payload, str):
+        print(f"[js] {payload}", flush=True)
+        return
+
+    msg_type = payload.get("type")
+
+    if msg_type == "init":
+        init_result.clear()
+        init_result.update(payload)
+        init_event.set()
+
+    elif msg_type == "searchResult":
+        sid = payload.get("searchId")
+        with pending_lock:
+            entry = pending.get(sid)
+            if entry:
+                entry["payload"] = payload
+                entry["event"].set()
+
+    elif msg_type == "log":
+        print(f"[js] {payload.get('message', '')}", flush=True)
+
+
+# ── 搜索 ──
+
+def do_search(keyword: str, offset: int = 0) -> dict:
+    with search_lock:
+        try:
+            ret = script.exports_sync.trigger_search(keyword, offset)
+        except Exception as e:
+            return {"error": f"RPC 调用失败: {e}"}
+
+    if ret.get("error"):
+        return ret
+
+    search_id = ret["searchId"]
+    event = threading.Event()
+    with pending_lock:
+        pending[search_id] = {"event": event, "payload": None}
+
+    if not event.wait(timeout=SEARCH_TIMEOUT):
+        with pending_lock:
+            pending.pop(search_id, None)
+        return {"error": f"搜索超时 ({SEARCH_TIMEOUT}s)"}
+
+    with pending_lock:
+        result = pending.pop(search_id, {}).get("payload", {})
+
+    if result.get("error"):
+        return {"error": result["error"]}
+
+    json_str = result.get("json", "")
+    if not json_str:
+        return {"error": "响应 JSON 为空"}
+    return json.loads(json_str)
+
+
+def strip_html(text: str) -> str:
+    return HTML_TAG_RE.sub("", text) if text else ""
+
+
+def extract_miniapps(raw: dict) -> dict:
+    items = []
+    for group in raw.get("data") or []:
+        for sub_box in group.get("subBoxes", []):
+            for item in sub_box.get("items", []):
+                parsed = _parse_normal_item(item) or _parse_ad_item(item)
+                if parsed:
+                    items.append(parsed)
+    has_more = raw.get("continueFlag", 0) == 1
+    return {"items": items, "total": len(items), "hasMore": has_more}
+
+
+def _parse_normal_item(item: dict) -> dict | None:
+    jump = item.get("jumpInfo")
+    if not jump or jump.get("jumpType") != 2:
+        return None
+    app_id = jump.get("appID", "")
+    if not app_id:
+        return None
+
+    source = item.get("source", {})
+    comment = item.get("serviceComment", {}).get("comment", {})
+    result = {
+        "appId": app_id,
+        "originalId": jump.get("userName", ""),
+        "name": strip_html(item.get("title", "")),
+        "desc": strip_html(item.get("desc", "")),
+        "iconUrl": item.get("iconUrl", ""),
+        "owner": strip_html(source.get("title", "")),
+        "verified": source.get("auth") == 1,
+    }
+    if item.get("isMinigame") == 1:
+        result["isMinigame"] = True
+    if comment.get("score"):
+        result["score"] = comment["score"]
+        result["scoreCount"] = comment.get("score_times", 0)
+    return result
+
+
+def _parse_ad_item(item: dict) -> dict | None:
+    app_id = item.get("app_id", "")
+    jump = item.get("jump_info")
+    if not app_id or not jump:
+        return None
+    title = strip_html(item.get("title", ""))
+    if not title:
+        return None
+    return {
+        "appId": app_id,
+        "originalId": jump.get("user_name", ""),
+        "name": title,
+        "desc": strip_html(item.get("desc", "")),
+        "iconUrl": item.get("icon_url", ""),
+        "owner": strip_html(item.get("source", {}).get("title", "")),
+        "verified": item.get("source", {}).get("auth") is True,
+        "isAd": True,
+    }
+
+
+# ── 包下载 ──
+
+def parse_appids(raw_values: list[str]) -> list[str]:
+    app_ids: list[str] = []
+    for raw in raw_values:
+        for part in raw.split(","):
+            aid = part.strip()
+            if aid:
+                app_ids.append(aid)
+    return app_ids
+
+
+def do_fetch_pkg(
+    app_ids: list[str],
+    package_type: int = 0,
+    module: str | None = None,
+    encrypt: int = 0,
+    version: int = 0,
+) -> dict:
+    opts = {
+        "packageType": package_type,
+        "module": module,
+        "encrypt": encrypt,
+        "version": version,
+    }
+    result = [None]
+    error = [None]
+
+    def worker():
+        try:
+            with pkg_lock:
+                result[0] = script.exports_sync.fetch_pkg(app_ids, opts)
+        except Exception as e:
+            error[0] = str(e)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    t.join(timeout=PKG_TIMEOUT)
+
+    if t.is_alive():
+        return {"error": f"获取超时 ({PKG_TIMEOUT}s)"}
+    if error[0]:
+        return {"error": f"RPC 调用失败: {error[0]}"}
+    return result[0] or {"error": "empty result"}
+
+
+# ── appinfo ──
+
+def do_appinfo(app_id: str) -> dict:
+    result = [None]
+    error = [None]
+
+    def worker():
+        try:
+            with appinfo_lock:
+                result[0] = script.exports_sync.trigger_appinfo(app_id)
+        except Exception as e:
+            error[0] = str(e)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    t.join(timeout=APPINFO_TIMEOUT)
+
+    if t.is_alive():
+        return {"error": f"appinfo 超时 ({APPINFO_TIMEOUT}s)"}
+    if error[0]:
+        return {"error": f"RPC 调用失败: {error[0]}"}
+
+    raw = result[0] or {"error": "empty result"}
+    if raw.get("error"):
+        return raw
+
+    attrs = raw.get("attrs", [])
+    parsed = {}
+    for a in attrs:
+        name, value = a.get("name", ""), a.get("value", "")
+        if name in ("WxaAppVersionInfo", "WxaAppInfo", "WxaAppDynamic",
+                     "BrandInfo", "BindWxaInfo"):
+            try:
+                parsed[name] = json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                parsed[name] = value
+        else:
+            parsed[name] = value
+
+    return {"appId": app_id, "attrs": parsed}
+
+
+# ── HTTP 服务 ──
+
+class ReuseHTTPServer(HTTPServer):
+    allow_reuse_address = True
+    allow_reuse_port = True
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        params = parse_qs(parsed.query)
+
+        if parsed.path == "/search":
+            q = params.get("q", [None])[0]
+            if not q:
+                self._json({"error": "缺少参数 q"}, 400)
+                return
+            try:
+                page = int(params.get("page", ["0"])[0])
+            except (ValueError, TypeError):
+                self._json({"error": "page 必须为整数"}, 400)
+                return
+            offset = page * 20
+            is_raw = params.get("type", [None])[0] == "raw"
+            print(f"[search] q={q} page={page} raw={is_raw}", flush=True)
+            try:
+                raw = do_search(q, offset)
+                if "error" in raw:
+                    self._json(raw)
+                elif is_raw:
+                    self._json({"data": raw})
+                else:
+                    self._json(extract_miniapps(raw))
+            except Exception as e:
+                self._json({"error": str(e)})
+            return
+
+        if parsed.path == "/pkg":
+            app_ids = parse_appids(params.get("appid", []))
+            if not app_ids:
+                self._json({"error": "缺少参数 appid"}, 400)
+                return
+            try:
+                package_type = int(params.get("package_type", ["0"])[0])
+                encrypt = int(params.get("encrypt", ["0"])[0])
+                version = int(params.get("version", ["0"])[0])
+            except (ValueError, TypeError):
+                self._json({"error": "package_type/encrypt/version 必须为整数"}, 400)
+                return
+            module = params.get("module", [None])[0]
+            preview = app_ids[0] if len(app_ids) == 1 else f"{app_ids[0]}...({len(app_ids)})"
+            print(
+                f"[pkg] count={len(app_ids)} appid={preview} pt={package_type} mod={module} enc={encrypt} ver={version}",
+                flush=True,
+            )
+            try:
+                result = do_fetch_pkg(app_ids, package_type, module, encrypt, version)
+                self._json(result)
+            except Exception as e:
+                self._json({"error": str(e)})
+            return
+
+        if parsed.path == "/appinfo":
+            app_id = params.get("appid", [None])[0]
+            if not app_id:
+                self._json({"error": "缺少参数 appid"}, 400)
+                return
+            print(f"[appinfo] appid={app_id}", flush=True)
+            try:
+                result = do_appinfo(app_id)
+                self._json(result)
+            except Exception as e:
+                self._json({"error": str(e)})
+            return
+
+        self._text(DOC)
+
+    def _json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _text(self, text: str, status=200):
+        body = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+# ── Frida 启动 ──
+
+def start_frida():
+    global script
+    device = frida.get_usb_device(timeout=5)
+    print(f"[device] {device.name}")
+
+    try:
+        device.kill(PACKAGE)
+        time.sleep(3)
+    except frida.ProcessNotFoundError:
+        pass
+
+    pid = device.spawn([PACKAGE])
+    print(f"[spawn] pid={pid}")
+    session = device.attach(pid)
+
+    def on_detached(reason, crash):
+        print(f"[detached] {reason}", flush=True)
+        if not init_event.is_set():
+            init_result.clear()
+            init_result.update({"ok": False, "errors": {"frida": f"detached: {reason}"}})
+            init_event.set()
+
+    session.on("detached", on_detached)
+
+    console_bridge = """
+    (function() {
+        console.log = function() {
+            send({type: "log", message: Array.prototype.slice.call(arguments).join(" ")});
+        };
+    })();
+    """
+    with open(HOOK_JS) as f:
+        js_code = f.read()
+
+    script = session.create_script(console_bridge + js_code)
+    script.on("message", on_message)
+    script.load()
+    device.resume(pid)
+    print("[wait] 等待 hook 初始化...")
+
+
+def main():
+    start_frida()
+
+    if not init_event.wait(timeout=INIT_TIMEOUT):
+        print(f"[fatal] hook 初始化超时 ({INIT_TIMEOUT}s)", flush=True)
+        sys.exit(1)
+
+    if not init_result.get("ok"):
+        print("[fatal] hook 初始化失败:", flush=True)
+        for mod, err in (init_result.get("errors") or {}).items():
+            print(f"  [{mod}] {err}", flush=True)
+        sys.exit(1)
+
+    print("[ok] hook 初始化成功: search, pkg, appinfo", flush=True)
+
+    httpd = ReuseHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"[http] http://localhost:{PORT}", flush=True)
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[exit] 关闭")
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()
