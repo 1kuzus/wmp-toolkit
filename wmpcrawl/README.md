@@ -80,8 +80,6 @@ http://localhost:5100/search?q=服务&type=raw
 
 ![](../images/wmpcrawl-search.png)
 
----
-
 ### `GET /appinfo`
 
 查询单个小程序的元信息。包含小程序认证主体、白名单配置、分包信息、小程序类目等。
@@ -102,7 +100,23 @@ http://localhost:5100/appinfo?appid=wx...
 
 ![](../images/wmpcrawl-appinfo.png)
 
----
+### `GET /batchappinfo`
+
+批量查询小程序的元信息。每项 `attrs` 的结构与 `/appinfo` 相同。
+
+```text
+GET /batchappinfo?appid=<id1>[,<id2>,...]
+```
+
+| 参数    | 是否必填 | 默认值 | 说明                       |
+| ------- | -------- | ------ | -------------------------- |
+| `appid` | 是       | -      | 单个或逗号分隔的多个 AppID |
+
+示例：
+
+```text
+http://localhost:5100/batchappinfo?appid=wx1...,wx2...
+```
 
 ### `GET /pkg`
 

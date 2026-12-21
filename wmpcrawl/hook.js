@@ -1,18 +1,23 @@
 /**
  * 微信 8.0.65
  *
- * 搜索调用链:
+ * triggerSearch(searchId, keyword, offset) — 搜索 (异步)
  *   ow4.n0.c(ti4.t0.class).Aa() → d0
  *   d0.b(Map) → l1, ti4.q1.$new(l1) → q1
  *   dh0.j1.d().g(q1) → 派发 CGI，hook q1.onGYNetEnd 拦截响应
  *
- * 包下载调用链:
+ * fetchPkg — 包下载 (同步)
  *   appbrand.appcache.t.$new(ne, appId).q() → 同步返回响应
  *   请求: fs4.ne → [fs4.k63 → fs4.wg5]
  *   响应: fs4.oe → [fs4.l63 → CDN URL]
  *
- * 元信息调用链:
+ * fetchAppinfo — 元信息 (同步, cmd 1151 wxaattr/wxaattrsync)
  *   v21.z0.$new("", appId, true).q() → 同步返回 fs4.y27
+ *
+ * fetchBatchAppinfo — 批量元信息 (同步, cmd 1192 wxaattr/batchwxaattrsync)
+ *   v21.x0.$new("") → .C(hg) 替换请求体 → .q() → 同步返回 fs4.ig
+ *   请求: fs4.hg → [fs4.z27 (appId)]
+ *   响应: fs4.ig → [fs4.a37 (username) → [fs4.x27]]
  */
 "use strict";
 
@@ -57,7 +62,6 @@ var gQ1Class = null;
 var gS1 = null;
 var gD0 = null;
 var pendingSearches = {};
-var searchCounter = 0;
 
 var gTCls = null;
 var gNeCls = null;
@@ -69,6 +73,13 @@ var gL63Cls = null;
 
 var gZ0Cls = null;    // v21.z0
 var gY27Cls = null;   // fs4.y27 response
+
+var gX0Cls = null;       // v21.x0
+var gHgCls = null;       // fs4.hg request
+var gZ27Cls = null;      // fs4.z27 request item
+var gIgCls = null;       // fs4.ig response
+var gA37Cls = null;      // fs4.a37 response item
+var gPbBytesCls = null;  // com.tencent.mm.protobuf.g (protobuf bytes)
 
 // === ClassLoader 查找（Tinker 优先） ===
 function findClassLoader(callback) {
@@ -129,6 +140,16 @@ function initAppinfo() {
     gY27Cls = gFactory.use("fs4.y27");
 }
 
+// === 批量 appinfo 模块初始化 ===
+function initBatchAppinfo() {
+    gX0Cls      = gFactory.use("v21.x0");
+    gHgCls      = gFactory.use("fs4.hg");
+    gZ27Cls     = gFactory.use("fs4.z27");
+    gIgCls      = gFactory.use("fs4.ig");
+    gA37Cls     = gFactory.use("fs4.a37");
+    gPbBytesCls = gFactory.use("com.tencent.mm.protobuf.g");
+}
+
 // === 统一初始化入口 ===
 function initialize(loader) {
     gFactory = Java.ClassFactory.get(loader);
@@ -137,6 +158,7 @@ function initialize(loader) {
         ["search", initSearch],
         ["pkg", initPkg],
         ["appinfo", initAppinfo],
+        ["batchappinfo", initBatchAppinfo],
     ];
     for (var i = 0; i < modules.length; i++) {
         try {
@@ -213,8 +235,8 @@ function fixUtf8(garbled) {
     return result;
 }
 
-// === 搜索执行 ===
-function executeSearch(keywordRaw, offset, searchId) {
+// === 搜索：派发 CGI (异步，结果由 installResponseHook 经 send 回传) ===
+function doTriggerSearch(keywordRaw, offset, searchId) {
     try {
         var keyword = fixUtf8(keywordRaw);
         var HashMap = Java.use("java.util.HashMap");
@@ -400,9 +422,38 @@ function doFetchPkg(appIds, opts) {
     return extractPkgResult(result);
 }
 
+// === appinfo 公共：取响应体、解析属性列表 ===
+
+// 从 modelbase.f 中取出响应 protobuf (字段 d) 并 cast 为 cls
+function unwrapResp(resultObj, cls) {
+    var d = null;
+    try {
+        d = Java.cast(resultObj, gFactory.use("com.tencent.mm.modelbase.f")).d.value;
+    } catch (_) {}
+    if (!d) {
+        try { d = reflectGet(resultObj, "d"); } catch (_) {}
+    }
+    if (!d) return null;
+    try { return Java.cast(d, cls); } catch (_) { return null; }
+}
+
+// fs4.x27 列表 (d=name, e=value) → [{name, value}]
+function readAttrs(list) {
+    var attrs = [];
+    if (!list) return attrs;
+    for (var i = 0; i < list.size(); i++) {
+        var item = list.get(i);
+        var n = "", v = "";
+        try { n = String(reflectGet(item, "d") || ""); } catch (_) {}
+        try { v = String(reflectGet(item, "e") || ""); } catch (_) {}
+        attrs.push({ name: n, value: v });
+    }
+    return attrs;
+}
+
 // === appinfo CGI (cmd 1151 wxaattr/wxaattrsync) ===
 
-function doAppinfo(appId) {
+function doFetchAppinfo(appId) {
     // z0(username, appId, cleanUpdate) — username 传空，cleanUpdate=true 强制刷新
     var cgi = gZ0Cls.$new("", appId, true);
     var resultObj = cgi.q();
@@ -411,50 +462,55 @@ function doAppinfo(appId) {
     var cgiErr = readCgiError(resultObj);
     if (cgiErr) return cgiErr;
 
-    var y27 = null;
-    try {
-        var wrapper = Java.cast(resultObj, gFactory.use("com.tencent.mm.modelbase.f"));
-        var d = wrapper.d.value;
-        if (d) y27 = Java.cast(d, gY27Cls);
-    } catch (_) {}
-    if (!y27) {
-        try {
-            var f = resultObj.getClass().getDeclaredField("d");
-            f.setAccessible(true);
-            var d = f.get(resultObj);
-            if (d) y27 = Java.cast(d, gY27Cls);
-        } catch (_) {}
-    }
+    var y27 = unwrapResp(resultObj, gY27Cls);
     if (!y27) return { error: "could not locate y27 response" };
 
-    var list = y27.e.value;
-    var attrs = [];
+    return { appId: appId, attrs: readAttrs(y27.e.value) };
+}
+
+// === 批量 appinfo CGI (cmd 1192 wxaattr/batchwxaattrsync) ===
+
+function doFetchBatchAppinfo(appIds) {
+    // 请求体与 JsApiBatchGetContact (jsapi.x3) 一致：z27 只填 appId，
+    // syncVersion 填空字节使服务端返回全量属性；scene=107 (WXA_PLUGIN_JSAPI)
+    var hg = gHgCls.$new();
+    hg.e.value = 107;
+    var reqList = hg.d.value;
+    for (var i = 0; i < appIds.length; i++) {
+        var z27 = gZ27Cls.$new();
+        z27.f.value = String(appIds[i]);
+        z27.e.value = gPbBytesCls.$new(Java.array("byte", []), 0, 0);
+        reqList.add(z27);
+    }
+
+    // x0 的两个构造器都不支持按 appId 组包，构造后用 C(hg) 替换请求体
+    var cgi = gX0Cls.$new("");
+    cgi.C(hg);
+    var resultObj = cgi.q();
+    if (!resultObj) return { error: "CGI returned null" };
+
+    var cgiErr = readCgiError(resultObj);
+    if (cgiErr) return cgiErr;
+
+    var ig = unwrapResp(resultObj, gIgCls);
+    if (!ig) return { error: "could not locate ig response" };
+
+    var items = [];
+    var list = ig.d.value;
     if (list) {
-        for (var i = 0; i < list.size(); i++) {
-            var item = list.get(i);
-            var n = "", v = "";
-            try {
-                var fd = item.getClass().getDeclaredField("d");
-                fd.setAccessible(true);
-                n = String(fd.get(item) || "");
-            } catch (_) {}
-            try {
-                var fe = item.getClass().getDeclaredField("e");
-                fe.setAccessible(true);
-                v = String(fe.get(item) || "");
-            } catch (_) {}
-            attrs.push({ name: n, value: v });
+        for (var j = 0; j < list.size(); j++) {
+            var a37 = Java.cast(list.get(j), gA37Cls);
+            items.push({ username: String(a37.d.value || ""), attrs: readAttrs(a37.f.value) });
         }
     }
-    return { appId: appId, attrs: attrs };
+    return { items: items };
 }
 
 // === RPC 导出 ===
 rpc.exports = {
-    triggerSearch: function (keyword, offset) {
-        var searchId = "s_" + (++searchCounter) + "_" + Date.now();
+    triggerSearch: function (searchId, keyword, offset) {
         Java.performNow(function () {
-            executeSearch(keyword, offset || 0, searchId);
+            doTriggerSearch(keyword, offset || 0, searchId);
         });
         return { searchId: searchId };
     },
@@ -484,16 +540,37 @@ rpc.exports = {
         return result;
     },
 
-    triggerAppinfo: function (appIdRaw) {
+    fetchAppinfo: function (appIdRaw) {
         var appId = String(appIdRaw || "");
         if (!appId) return { error: "appId is required" };
 
         var result = { error: "not executed" };
         Java.performNow(function () {
             try {
-                result = doAppinfo(appId);
+                result = doFetchAppinfo(appId);
             } catch (e) {
                 console.log("[appinfo] error: " + (e.stack || e));
+                result = { error: String(e) };
+            }
+        });
+        return result;
+    },
+
+    fetchBatchAppinfo: function (appIdRaw) {
+        var appIds = [];
+        var raw = Array.isArray(appIdRaw) ? appIdRaw : [appIdRaw];
+        for (var i = 0; i < raw.length; i++) {
+            var s = String(raw[i] || "").trim();
+            if (s) appIds.push(s);
+        }
+        if (appIds.length === 0) return { error: "appId is required" };
+
+        var result = { error: "not executed" };
+        Java.performNow(function () {
+            try {
+                result = doFetchBatchAppinfo(appIds);
+            } catch (e) {
+                console.log("[batchappinfo] error: " + (e.stack || e));
                 result = { error: String(e) };
             }
         });

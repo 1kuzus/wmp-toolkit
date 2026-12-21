@@ -8,8 +8,6 @@
 | [wmpdec](wmpdec/README.md)     | 将 `.wxapkg` 包反编译为小程序项目源码；支持新式 Glass-easel / Skyline 模板反编译为 WXML             |
 | [wmpdbg](wmpdbg/README.md)     | 开启微信小程序逻辑层调试并桥接至标准 Chrome DevTools，支持 Windows、macOS 与 Android 三端           |
 
----
-
 ## wmpcrawl
 
 `wmpcrawl` 通过 Frida Hook 将微信 Android 客户端的**小程序搜索、小程序元信息查询、小程序源码包（`.wxapkg`）下载地址查询**相关 CGI 反向代理为本地 HTTP API。
@@ -33,8 +31,6 @@
 ![](images/wmpcrawl-pkg-1.png)
 ![](images/wmpcrawl-pkg-2.png)
 
----
-
 ## wmpdec
 
 `wmpdec` 是一个小程序反编译工具，用于从 `.wxapkg` 包中还原出小程序项目代码。
@@ -45,8 +41,6 @@
 - **反编译效率与内存开销优化**：基于 Acorn 词法流式扫描与语法树分析提取业务 JS，避免在反编译大型小程序包（如 50MB 以上）时静态方案将全量 `app-service.js` 加载到内存导致内存开销过大，同时避免动态方案因为缺失微信运行时环境与基础库接口、或顶层脚本触发运行时异常导致异常退出。
 - **支持 Glass-easel / Skyline 模板反编译为 WXML**：支持新式 Glass-easel / Skyline 的 `batchAddCompiledTemplate` 模板静态反编译。
 - **优化了经典 WCC WXML 模板反编译、WXS 脚本提取、动态注入配置还原能力**。
-
----
 
 ## wmpdbg
 

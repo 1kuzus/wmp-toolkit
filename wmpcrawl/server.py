@@ -7,12 +7,17 @@ GET /pkg?appid=wx...
 GET /pkg?appid=wx1...,wx2...
 
 GET /appinfo?appid=wx...
+GET /batchappinfo?appid=wx1...,wx2...
+
 
 
 ================[完整说明]================
 GET /search?q=<keyword>&page=0[&type=raw]
 GET /pkg?appid=<id1>[,<id2>,...][&package_type=0][&module=<name>][&encrypt=0][&version=0]
 GET /appinfo?appid=<id>
+GET /batchappinfo?appid=<id1>[,<id2>,...]
+
+
 
 [GET /search]
   Param  Required  Default  Desc
@@ -24,6 +29,8 @@ GET /appinfo?appid=<id>
   示例:
     GET /search?q=医院&page=0
     GET /search?q=医院&page=0&type=raw
+
+
 
 [GET /pkg]
   Param         Required  Default  Desc
@@ -64,6 +71,8 @@ GET /appinfo?appid=<id>
     GET /pkg?appid=wx...&package_type=6
     GET /pkg?appid=wx...&package_type=0&encrypt=1
 
+
+
 [GET /appinfo]
   Param  Required  Default  Desc
   -----  --------  -------  -------------------------------------------
@@ -71,6 +80,21 @@ GET /appinfo?appid=<id>
 
   示例:
     GET /appinfo?appid=wx...
+
+
+
+[GET /batchappinfo]
+  Param  Required  Default  Desc
+  -----  --------  -------  -------------------------------------------
+  appid  yes       -        单个或逗号分隔多个 AppID
+
+  说明:
+  - 批次内含非法 appid 时, 整批 CGI 返回 cgiErrCode=-10001.
+  - 响应顺序由服务端决定, 与请求顺序可能不一致.
+  - 单批请求建议不超过 100 个.
+
+  示例:
+    GET /batchappinfo?appid=wx1...,wx2...
 """
 
 import frida
@@ -80,27 +104,29 @@ import re
 import sys
 import threading
 import time
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import uuid
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HOOK_JS = os.path.join(SCRIPT_DIR, "hook.js")
 PACKAGE = "com.tencent.mm"
 PORT = 5100
+MAX_CONCURRENCY = 8
 SEARCH_TIMEOUT = 30.0
 PKG_TIMEOUT = 60.0
 APPINFO_TIMEOUT = 30.0
+BATCH_APPINFO_TIMEOUT = 60.0
 INIT_TIMEOUT = 60
 
 script = None
+session = None  # 需全局持有: Session 对象被回收后 detached 回调不会再触发
 init_event = threading.Event()
 init_result: dict = {}
 
-pending: dict[str, dict] = {}
+pending_searches: dict[str, dict] = {}
 pending_lock = threading.Lock()
-search_lock = threading.Lock()
-pkg_lock = threading.Lock()
-appinfo_lock = threading.Lock()
+request_slots = threading.BoundedSemaphore(MAX_CONCURRENCY)
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
@@ -125,7 +151,7 @@ def on_message(message, _data):
     elif msg_type == "searchResult":
         sid = payload.get("searchId")
         with pending_lock:
-            entry = pending.get(sid)
+            entry = pending_searches.get(sid)
             if entry:
                 entry["payload"] = payload
                 entry["event"].set()
@@ -134,30 +160,55 @@ def on_message(message, _data):
         print(f"[js] {payload.get('message', '')}", flush=True)
 
 
+# ── RPC ──
+# hook 的 RPC 导出分两类 (命名约定见 hook.js 文件头):
+#   trigger_*  异步: 派发 CGI 后立即返回 id, 结果经 send 消息回传
+#   fetch_*    同步: 阻塞至 CGI 返回, 结果即 RPC 返回值
+# Frida 在 hook 的 JS 线程上逐个执行 RPC, 并发请求会在 hook 侧排队.
+
+def call_rpc(method: str, *args, timeout: float) -> dict:
+    result = [None]
+    error = [None]
+
+    def worker():
+        try:
+            result[0] = getattr(script.exports_sync, method)(*args)
+        except Exception as e:
+            error[0] = str(e)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    t.join(timeout=timeout)
+
+    if t.is_alive():
+        return {"error": f"RPC {method} 超时 ({timeout}s)"}
+    if error[0]:
+        return {"error": f"RPC 调用失败: {error[0]}"}
+    return result[0] or {"error": "empty result"}
+
+
 # ── 搜索 ──
 
-def do_search(keyword: str, offset: int = 0) -> dict:
-    with search_lock:
-        try:
-            ret = script.exports_sync.trigger_search(keyword, offset)
-        except Exception as e:
-            return {"error": f"RPC 调用失败: {e}"}
-
-    if ret.get("error"):
-        return ret
-
-    search_id = ret["searchId"]
+def search(keyword: str, offset: int = 0) -> dict:
+    # 先登记再派发: hook 派发失败时, searchResult 会先于 RPC 返回到达
+    search_id = uuid.uuid4().hex
     event = threading.Event()
     with pending_lock:
-        pending[search_id] = {"event": event, "payload": None}
+        pending_searches[search_id] = {"event": event, "payload": None}
+
+    ret = call_rpc("trigger_search", search_id, keyword, offset, timeout=SEARCH_TIMEOUT)
+    if ret.get("error"):
+        with pending_lock:
+            pending_searches.pop(search_id, None)
+        return ret
 
     if not event.wait(timeout=SEARCH_TIMEOUT):
         with pending_lock:
-            pending.pop(search_id, None)
+            pending_searches.pop(search_id, None)
         return {"error": f"搜索超时 ({SEARCH_TIMEOUT}s)"}
 
     with pending_lock:
-        result = pending.pop(search_id, {}).get("payload", {})
+        result = pending_searches.pop(search_id, {}).get("payload", {})
 
     if result.get("error"):
         return {"error": result["error"]}
@@ -243,7 +294,7 @@ def parse_appids(raw_values: list[str]) -> list[str]:
     return app_ids
 
 
-def do_fetch_pkg(
+def fetch_pkg(
     app_ids: list[str],
     package_type: int = 0,
     module: str | None = None,
@@ -256,54 +307,12 @@ def do_fetch_pkg(
         "encrypt": encrypt,
         "version": version,
     }
-    result = [None]
-    error = [None]
-
-    def worker():
-        try:
-            with pkg_lock:
-                result[0] = script.exports_sync.fetch_pkg(app_ids, opts)
-        except Exception as e:
-            error[0] = str(e)
-
-    t = threading.Thread(target=worker, daemon=True)
-    t.start()
-    t.join(timeout=PKG_TIMEOUT)
-
-    if t.is_alive():
-        return {"error": f"获取超时 ({PKG_TIMEOUT}s)"}
-    if error[0]:
-        return {"error": f"RPC 调用失败: {error[0]}"}
-    return result[0] or {"error": "empty result"}
+    return call_rpc("fetch_pkg", app_ids, opts, timeout=PKG_TIMEOUT)
 
 
 # ── appinfo ──
 
-def do_appinfo(app_id: str) -> dict:
-    result = [None]
-    error = [None]
-
-    def worker():
-        try:
-            with appinfo_lock:
-                result[0] = script.exports_sync.trigger_appinfo(app_id)
-        except Exception as e:
-            error[0] = str(e)
-
-    t = threading.Thread(target=worker, daemon=True)
-    t.start()
-    t.join(timeout=APPINFO_TIMEOUT)
-
-    if t.is_alive():
-        return {"error": f"appinfo 超时 ({APPINFO_TIMEOUT}s)"}
-    if error[0]:
-        return {"error": f"RPC 调用失败: {error[0]}"}
-
-    raw = result[0] or {"error": "empty result"}
-    if raw.get("error"):
-        return raw
-
-    attrs = raw.get("attrs", [])
+def parse_attrs(attrs: list[dict]) -> dict:
     parsed = {}
     for a in attrs:
         name, value = a.get("name", ""), a.get("value", "")
@@ -315,19 +324,49 @@ def do_appinfo(app_id: str) -> dict:
                 parsed[name] = value
         else:
             parsed[name] = value
+    return parsed
 
-    return {"appId": app_id, "attrs": parsed}
+
+def fetch_appinfo(app_id: str) -> dict:
+    raw = call_rpc("fetch_appinfo", app_id, timeout=APPINFO_TIMEOUT)
+    if raw.get("error"):
+        return raw
+
+    return {"appId": app_id, "attrs": parse_attrs(raw.get("attrs", []))}
+
+
+def fetch_batch_appinfo(app_ids: list[str]) -> dict:
+    raw = call_rpc("fetch_batch_appinfo", app_ids, timeout=BATCH_APPINFO_TIMEOUT)
+    if raw.get("error"):
+        return raw
+
+    items = [
+        {"username": it.get("username", ""), "attrs": parse_attrs(it.get("attrs", []))}
+        for it in raw.get("items", [])
+    ]
+    return {"items": items}
 
 
 # ── HTTP 服务 ──
 
-class ReuseHTTPServer(HTTPServer):
-    allow_reuse_address = True
-    allow_reuse_port = True
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name == "posix"
+    allow_reuse_port = False
+
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, ConnectionError):
+            print(f"[http] 客户端已断开 {client_address[0]}:{client_address[1]} ({type(exc).__name__})", flush=True)
+            return
+        super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        with request_slots:
+            self._route()
+
+    def _route(self):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
 
@@ -345,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
             is_raw = params.get("type", [None])[0] == "raw"
             print(f"[search] q={q} page={page} raw={is_raw}", flush=True)
             try:
-                raw = do_search(q, offset)
+                raw = search(q, offset)
                 if "error" in raw:
                     self._json(raw)
                 elif is_raw:
@@ -375,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                 flush=True,
             )
             try:
-                result = do_fetch_pkg(app_ids, package_type, module, encrypt, version)
+                result = fetch_pkg(app_ids, package_type, module, encrypt, version)
                 self._json(result)
             except Exception as e:
                 self._json({"error": str(e)})
@@ -388,7 +427,21 @@ class Handler(BaseHTTPRequestHandler):
                 return
             print(f"[appinfo] appid={app_id}", flush=True)
             try:
-                result = do_appinfo(app_id)
+                result = fetch_appinfo(app_id)
+                self._json(result)
+            except Exception as e:
+                self._json({"error": str(e)})
+            return
+
+        if parsed.path == "/batchappinfo":
+            app_ids = parse_appids(params.get("appid", []))
+            if not app_ids:
+                self._json({"error": "缺少参数 appid"}, 400)
+                return
+            preview = app_ids[0] if len(app_ids) == 1 else f"{app_ids[0]}...({len(app_ids)})"
+            print(f"[batchappinfo] count={len(app_ids)} appid={preview}", flush=True)
+            try:
+                result = fetch_batch_appinfo(app_ids)
                 self._json(result)
             except Exception as e:
                 self._json({"error": str(e)})
@@ -419,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
 # ── Frida 启动 ──
 
 def start_frida():
-    global script
+    global script, session
     device = frida.get_usb_device(timeout=5)
     print(f"[device] {device.name}")
 
@@ -439,6 +492,9 @@ def start_frida():
             init_result.clear()
             init_result.update({"ok": False, "errors": {"frida": f"detached: {reason}"}})
             init_event.set()
+        elif reason != "application-requested":
+            print("[fatal] Frida 会话已断开, 服务退出", flush=True)
+            os._exit(1)
 
     session.on("detached", on_detached)
 
@@ -460,6 +516,12 @@ def start_frida():
 
 
 def main():
+    try:
+        httpd = Server(("0.0.0.0", PORT), Handler)
+    except OSError as e:
+        print(f"[fatal] 端口 {PORT} 不可用 (可能已有实例在运行): {e}", flush=True)
+        sys.exit(1)
+
     start_frida()
 
     if not init_event.wait(timeout=INIT_TIMEOUT):
@@ -472,9 +534,8 @@ def main():
             print(f"  [{mod}] {err}", flush=True)
         sys.exit(1)
 
-    print("[ok] hook 初始化成功: search, pkg, appinfo", flush=True)
+    print("[ok] hook 初始化成功: search, pkg, appinfo, batchappinfo", flush=True)
 
-    httpd = ReuseHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"[http] http://localhost:{PORT}", flush=True)
 
     try:
