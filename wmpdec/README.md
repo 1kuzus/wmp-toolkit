@@ -52,6 +52,7 @@ node cli.js example.wxapkg -o ./output --no-views
 
 1. **反编译效率与内存开销优化**：基于 Acorn 词法流式扫描与语法树分析提取业务 JS，避免在反编译大型小程序包（如 50 MB 以上）时静态方案将全量 `app-service.js` 加载到内存导致内存开销过大，同时避免动态方案因为缺失微信运行时环境与基础库接口、或顶层脚本触发运行时异常导致异常退出。
 2. **支持 Glass-easel / Skyline 模板反编译为 WXML**：支持新式 Glass-easel / Skyline 的 `batchAddCompiledTemplate` 模板静态反编译。
+   ![](../images/wmpdec-glass-easel.png)
 3. **优化了经典 WCC WXML 模板反编译、WXS 脚本提取、动态注入配置还原能力**。
 
 ## 测评
