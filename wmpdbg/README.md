@@ -77,10 +77,10 @@ Android 不需要运行 `configure`。设备需要已获取 root 权限、已启
 
    | 设备 ABI      | 下载文件                                 |
    | ------------- | ---------------------------------------- |
-   | `arm64-v8a`   | `frida-server-16.7.19-android-arm64.xz`  |
-   | `armeabi-v7a` | `frida-server-16.7.19-android-arm.xz`    |
-   | `x86_64`      | `frida-server-16.7.19-android-x86_64.xz` |
-   | `x86`         | `frida-server-16.7.19-android-x86.xz`    |
+   | `arm64-v8a`   | [`frida-server-16.7.19-android-arm64.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-arm64.xz) |
+   | `armeabi-v7a` | [`frida-server-16.7.19-android-arm.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-arm.xz) |
+   | `x86_64`      | [`frida-server-16.7.19-android-x86_64.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-x86_64.xz) |
+   | `x86`         | [`frida-server-16.7.19-android-x86.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-x86.xz) |
 
 3. 解压下载的 `.xz` 文件（以 `arm64-v8a` 为例），推送到设备并以 root 权限启动：
 
@@ -128,8 +128,9 @@ python -m configure --target {mac,windows} [--binary PATH] [--build BUILD]
 
 ```bash
 python -m configure --target mac
-python -m configure --target mac --binary "/Applications/WeChat.app/Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/WeChatAppEx Framework.framework/Versions/C/WeChatAppEx Framework"
-python -m configure --target windows --binary "C:\Users\<username>\AppData\Roaming\Tencent\xwechat\xplugin\Plugins\RadiumWMPF\25297\extracted\runtime\flue.dll" --build 25297
+python -m configure --target mac --binary "/Applications/WeChat.app/Contents/MacOS/WeChatAppEx.app/Contents/Resources/WeChatAppEx Framework.framework/Versions/C/WeChatAppEx Framework"   # WeChat >= 4.2.0
+python -m configure --target mac --binary "/Applications/WeChat.app/Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/WeChatAppEx Framework.framework/Versions/C/WeChatAppEx Framework"  # WeChat <= 4.1.9
+python -m configure --target windows --binary "C:\Users\<username>\AppData\Roaming\Tencent\xwechat\xplugin\Plugins\RadiumWMPF\25297\extracted\runtime\flue.dll" --build 25297  # WeChat <= 4.1.9
 ```
 
 ### `wmpdbg`

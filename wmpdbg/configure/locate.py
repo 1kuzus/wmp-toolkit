@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 
 _MAC_APP_DEFAULT = Path("/Applications/WeChat.app")
-_MAC_FRAMEWORK_REL = (
-    "Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/"
-    "WeChatAppEx Framework.framework/Versions/{ver}/WeChatAppEx Framework"
+_MAC_FRAMEWORK_ROOTS = (
+    "Contents/MacOS/WeChatAppEx.app/Contents/Resources/WeChatAppEx Framework.framework/Versions",
+    "Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/WeChatAppEx Framework.framework/Versions",
 )
 _WIN_RADIUM_REL = ("Tencent", "xwechat", "xplugin", "Plugins", "RadiumWMPF")
 
@@ -38,11 +38,34 @@ def _mac_build(app):
 
 
 def _mac_framework(app):
-    for ver in ("C", "A"):
-        cand = app / _MAC_FRAMEWORK_REL.format(ver=ver)
-        if cand.exists():
-            return str(cand)
-    return None
+    candidates = []
+    seen = set()
+    for rel_root in _MAC_FRAMEWORK_ROOTS:
+        versions_dir = app / rel_root
+        if not versions_dir.is_dir():
+            continue
+        ver_dirs = [versions_dir / v for v in ("Current", "C", "A")]
+        try:
+            ver_dirs.extend(sorted(versions_dir.iterdir()))
+        except OSError:
+            pass
+        for vdir in ver_dirs:
+            cand = vdir / "WeChatAppEx Framework"
+            if not cand.is_file():
+                continue
+            try:
+                resolved = cand.resolve()
+                size = resolved.stat().st_size
+            except OSError:
+                continue
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            candidates.append((size, str(resolved)))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
 
 
 def locate_mac():

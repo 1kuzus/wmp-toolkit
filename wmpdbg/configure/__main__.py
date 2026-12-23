@@ -32,7 +32,7 @@ def _binary_and_build(located, args):
 
 
 def _commit(osname, build, extracted, target):
-    got = [k for k in RADIUM_KEYS if k in extracted]
+    got = [k for k in extracted if not str(k).startswith("__")]
     absent = missing(extracted)
     config = _load_config()
     apply(config, osname, build, extracted)

@@ -103,7 +103,7 @@ class RadiumProvider(Provider):
         if not pids:
             raise RuntimeError("WeChatAppEx is not running; open a mini-program first, then re-run.")
 
-        payload = {**resolved, **self._hook_abi(resolved)}
+        payload = {**resolved, **self._hook_abi(resolved), "reconnectPort": RECONNECT_PORT}
         src = _FRIDA_JS.read_text(encoding="utf-8").replace("@@CONFIG@@", json.dumps(payload, ensure_ascii=False))
 
         def on_message(message, _data):

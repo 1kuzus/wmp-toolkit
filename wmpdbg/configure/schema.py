@@ -1,5 +1,13 @@
 RADIUM_KEYS = ("LoadStartHookOffset", "SceneGateOffset", "SceneChain", "CDPFilterHookOffset")
 
+_OPTIONAL_RADIUM_KEYS = (
+    "CBORToJSONOffset",
+    "CDPFilterExtraOffsets",
+    "RemoteDebugModeOffset",
+    "WebSocketURLChain",
+    "DebugStringOffset",
+)
+
 TARGET_OSNAME = {"mac": "macos", "windows": "windows"}
 
 
@@ -20,6 +28,9 @@ def apply(config, osname, build, offsets):
     current = block.get(str(build))
     if not isinstance(current, dict):
         current = {}
+    for k in _OPTIONAL_RADIUM_KEYS:
+        if k not in public:
+            current.pop(k, None)
     current.update(public)
     block[str(build)] = current
     return config
