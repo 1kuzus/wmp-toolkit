@@ -7,13 +7,20 @@ const { pluginLayout } = require('./plugins');
 const { publish, project } = require('./output');
 
 const compiledEntry =
-  /^(?:app-config\.json|(?:.+\/)?(?:(?:page-frame|pageframe|app-wxss|webview\.app|view\.app|appservice\.app|common\.app|chunk_.*)\.(?:html|js)|[^/]+\.(?:appservice|webview)\.js))$/;
-function compiled(name, buf, unpacked) {
-  return (
+  /^(?:app-config\.json|(?:.+\/)?(?:(?:page-frame|pageframe|app-wxss|webview\.app|view\.app|appservice\.app|common\.app|chunk_.*)\.(?:html|js)|[^/]+\.(?:appservice|webview)\.js|[^/]+\.(?:fpiib|fpcssb)))$/;
+function compiled(name, buf, unpacked, files) {
+  if (
     compiledEntry.test(name) ||
     unpacked?.has(name) ||
     (name.endsWith('.html') && (buf.includes('setCssToHead') || buf.includes('__wxAppCode__')))
-  );
+  ) {
+    return true;
+  }
+  if (name.endsWith('.common.js')) {
+    const stem = name.slice(0, -10);
+    return files?.has(stem + '.appservice.js') || files?.has(stem + '.webview.js');
+  }
+  return false;
 }
 
 function unpack(input, target, options = {}) {
@@ -33,7 +40,7 @@ function unpack(input, target, options = {}) {
     const { configs, modules, unpacked } = recoverServices(files, emit, warn);
     const type = prepare(files, manifests, configs, layout, output.emit, warn);
     for (const [name, buf] of files) {
-      if (!compiled(name, buf, unpacked)) output.emit(name, buf);
+      if (!compiled(name, buf, unpacked, files)) output.emit(name, buf);
     }
     if (options.views !== false) require('./view')({ files, emit, warn, onTemplate: options.onTemplate });
     return { type, entries: count, modules, outputs: output.count, warnings };

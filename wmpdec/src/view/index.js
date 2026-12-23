@@ -105,9 +105,10 @@ function renderGroup(source, name, put, warn) {
       if (d.init?.type === 'FunctionExpression') funcs.set(d.id.name, d.init);
     }
     const { left, right } = stmt.expression || {};
-    if (left?.object?.name === 'e_' && right?.type === 'ObjectExpression') {
+    const entry = right?.type === 'LogicalExpression' && right.operator === '||' ? right.right : right;
+    if (left?.object?.name === 'e_' && entry?.type === 'ObjectExpression') {
       const file = x[left.property.property?.value] || left.property.value;
-      const value = right.properties.find((p) => (p.key?.name || p.key?.value) === 'f')?.value;
+      const value = entry.properties.find((p) => (p.key?.name || p.key?.value) === 'f')?.value;
       if (file && value) entries.set(file, value.type === 'Identifier' ? funcs.get(value.name) : value);
     } else if (left?.object?.object?.name === 'd_' && right?.type === 'FunctionExpression') {
       const key = left.object.property;
@@ -187,6 +188,7 @@ module.exports = function recoverViews({ files, emit, warn = () => {}, onTemplat
   const scripts = new Map();
   const primary = new Map();
   const seen = new Map();
+  const fallbacks = new Map();
   const links = new Map();
   const defaults = new Map();
   const extended = new Set(),
@@ -261,7 +263,7 @@ module.exports = function recoverViews({ files, emit, warn = () => {}, onTemplat
         code,
         (path, content) => {
           const name = scoped(scope, path);
-          if (!seen.has(name)) seen.set(name, content);
+          if (!fallbacks.has(name)) fallbacks.set(name, content);
         },
         report,
         (path, node, env, source) => {
@@ -291,6 +293,23 @@ module.exports = function recoverViews({ files, emit, warn = () => {}, onTemplat
       warn(name + ': ' + e.message);
       onTemplate?.(name, 'compiled', e.message);
     }
+  }
+  for (const [name, content] of fallbacks) {
+    if (seen.has(name)) continue;
+    if (name.endsWith('.wxml.js')) {
+      const target = name.slice(0, -3);
+      if (seen.has(target) || files.has(target)) continue;
+    } else if (name.endsWith('.wxs.js')) {
+      const target = name.slice(0, -3);
+      const hash = target.indexOf('#');
+      if (hash >= 0) {
+        const host = target.slice(0, hash) + '.wxml';
+        if (seen.has(host) || files.has(host)) continue;
+      } else if (seen.has(target) || files.has(target)) {
+        continue;
+      }
+    }
+    seen.set(name, content);
   }
   for (const [name, modules] of links) {
     if (!seen.has(name)) {

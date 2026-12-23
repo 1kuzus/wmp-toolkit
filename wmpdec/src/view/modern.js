@@ -506,8 +506,13 @@ function confirmEmpty(fn, env) {
       return !missing(s.expression.arguments[0]);
     const a = s.expression,
       x = a?.right;
-    if (a?.type !== 'AssignmentExpression' || !a.left.name) return false;
+    if (a?.type !== 'AssignmentExpression' || a.operator !== '=' || !a.left.name) return false;
     return (
+      (x.type === 'Identifier' && x.name === 'undefined') ||
+      (x.type === 'UnaryExpression' &&
+        x.operator === 'void' &&
+        x.argument?.type === 'Literal' &&
+        x.argument.value === 0) ||
       (x.type === 'UnaryExpression' && x.operator === '!' && x.argument.value === 1) ||
       (x.type === 'CallExpression' &&
         x.callee.object?.name === 'Object' &&

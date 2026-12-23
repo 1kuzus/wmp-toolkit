@@ -48,7 +48,7 @@ function run(source, entries = {}) {
   });
   function restored(name) {
     assert.deepEqual(states.get(name), { state: 'restored', error: undefined }, warnings.join('\n'));
-    assert.ok(out.has(name + '.js'));
+    assert.equal(out.has(name + '.js'), false);
     return out.get(name);
   }
   return { out, states, warnings, restored };
@@ -219,7 +219,8 @@ test('external and inline WXS remain distinct and connect to events and property
   assert.match(xml, /<wxs module="popup">\s*module\.exports=\{show:function\(\)\{return 7}};/);
   assert.equal(xml.match(/<wxs /g).length, 2);
   assert.match(out.get('tools/move.wxs'), /module\.exports=\{move:function/);
-  assert.ok(out.has('tools/move.wxs.js') && out.has('pages/p#popup.wxs.js'));
+  assert.equal(out.has('tools/move.wxs.js'), false);
+  assert.equal(out.has('pages/p#popup.wxs.js'), false);
   assert.ok(!out.has('pages/p#popup.wxs') && !out.has('pages/p.wxml.wxs.xml'));
 });
 
@@ -232,10 +233,14 @@ test('duplicate registrations keep the first group within each independent code 
   };
   const { restored, out, states } = run(source('first') + source('discarded'), files);
   assert.equal(restored('ui/card.wxml').trim(), 'first');
-  assert.doesNotMatch(out.get('ui/card.wxml.js'), /discarded/);
+  assert.equal(out.has('ui/card.wxml.js'), false);
   assert.equal(restored('__plugin__/provider/ui/card.wxml').trim(), 'plugin');
   assert.equal(restored('__extended__/provider/ui/card.wxml').trim(), 'extension');
   assert.equal(states.size, 3);
+  const dupFail = run(register({ 'ui/fail': render('unknownOp();') }) + register({ 'ui/fail': render('discarded();') }));
+  assert.equal(dupFail.states.get('ui/fail.wxml').state, 'compiled');
+  assert.match(dupFail.out.get('ui/fail.wxml.js'), /unknownOp/);
+  assert.doesNotMatch(dupFail.out.get('ui/fail.wxml.js'), /discarded/);
 });
 
 test('existing paths, confirmed empty renders, and isolated failures have distinct statuses', () => {
@@ -264,11 +269,11 @@ test('existing paths, confirmed empty renders, and isolated failures have distin
     { 'raw.wxml': '<text />', 'ordinary.wxml.js': 'module.exports="ordinary"' }
   );
   assert.equal(states.get('raw.wxml').state, 'existing');
-  assert.ok(!out.has('raw.wxml') && out.has('raw.wxml.js'));
+  assert.ok(!out.has('raw.wxml') && !out.has('raw.wxml.js'));
   for (const name of ['blank.wxml', 'emptyGroup.wxml']) {
     assert.equal(states.get(name).state, 'empty');
     assert.equal(out.get(name), '');
-    assert.ok(out.has(name + '.js'));
+    assert.equal(out.has(name + '.js'), false);
   }
   for (const name of ['unknown.wxml', 'unresolved.wxml', 'uncertain.wxml', 'missingBranch.wxml']) {
     const { state, error } = states.get(name);
@@ -553,7 +558,7 @@ test('plugin frame markers route embedded modern templates and scripts to plugin
   assert.equal(out.has('components/card.wxml.js'), false);
   assert.ok(restored(`__plugin__/${pid}/components/card.wxml`).includes('{{fmt.ok}}'));
   assert.ok(restored(`__plugin__/${pid}/components/card.wxml`).includes('<wxs module="fmt">'));
-  assert.ok(out.has(`__plugin__/${pid}/components/card.wxml.js`));
+  assert.equal(out.has(`__plugin__/${pid}/components/card.wxml.js`), false);
   assert.equal(restored('pages/home.wxml').trim(), 'host');
   assert.deepEqual(warnings, []);
 });
@@ -598,4 +603,39 @@ test('nested objects and Object.assign spreads pad inner braces to avoid prematu
   assert.ok(xml.includes('branch="{{ { v: ok ? {a: 1} : {b: 2} } }}"'), xml);
   assert.ok(xml.includes('flat="{{ {x: 1} }}"'), xml);
   assert.deepEqual(warnings, []);
+});
+
+test('empty loop callbacks resetting locals to undefined or void 0 restore cleanly', () => {
+  const page = render(`
+    each(data.items, "id", undefined, null, (c, it, ix, u1, u2, lp) => {
+      u2 = undefined;
+      u1 = undefined;
+    });
+    each(data.more, null, undefined, null, (c, it, ix, u1, u2, lp) => {
+      u2 = void 0;
+    });
+  `);
+  const { restored, warnings } = run(register({ emptyLoops: page }));
+  const xml = restored('emptyLoops.wxml');
+  assert.ok(xml.includes('wx:for="{{items}}"'));
+  assert.ok(xml.includes('wx:for="{{more}}"'));
+  assert.deepEqual(warnings, []);
+});
+
+test('compiled .wxs.js fallbacks are kept only when restoration fails', () => {
+  const scripts = `__wxCodeSpace__.batchAddCompiledScripts(function(lib,def){
+    lib["tools/bad"]=def("tools/bad",()=>{/* no unit fn */});
+    lib["pages/broken#helper"]=def("pages/broken#helper",()=>{function unit(req,exp,nv_module){
+      nv_module.nv_exports={nv_v:1};
+    }});
+  });`;
+  const tpl = register({
+    'pages/broken': `var h=define("pages/broken#helper",()=>{})();` + render('unknownOp();'),
+  });
+  const { out, states } = run(tpl, { 'modules.webview.js': scripts });
+  assert.equal(states.get('pages/broken.wxml').state, 'compiled');
+  assert.ok(out.has('pages/broken.wxml.js'));
+  assert.ok(out.has('pages/broken#helper.wxs.js'));
+  assert.ok(out.has('tools/bad.wxs.js'));
+  assert.ok(!out.has('tools/bad.wxs'));
 });

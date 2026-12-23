@@ -28,9 +28,10 @@ function project(stage, mode, warn) {
   const cache = new Map();
   function emit(id, content, kind) {
     let name = id;
-    if (kind === 'module' && /[\x00-\x1f<>:"|?*]/.test(id)) {
-      name = id.replace(/[%\x00-\x1f<>:"|?*]/g,
-        c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+    const unsafe = process.platform === 'win32' ? /[\x00-\x1f<>:"|?*]/ : /[\x00-\x1f:]/;
+    const encode = process.platform === 'win32' ? /[%\x00-\x1f<>:"|?*]/g : /[%\x00-\x1f:]/g;
+    if (kind === 'module' && unsafe.test(id)) {
+      name = id.replace(encode, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
       warn('Encoded module path: ' + name);
     }
     try {

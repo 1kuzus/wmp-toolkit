@@ -10,6 +10,7 @@ function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
   function scope(value) {
     if (withScope) return value;
     if (value.startsWith('{') && value.endsWith('}')) return '{{(' + value + ')}}';
+    if (value.startsWith('{') || value.endsWith('}')) return '{{ ' + value + ' }}';
     return '{{' + value + '}}';
   }
   function enBrace(value, type = '{') {
@@ -226,5 +227,11 @@ module.exports = function binding(ops) {
   if (ops[0]?.[0] !== 10) return restoreSingle(ops);
   const value = restoreSingle(ops[1], true);
   const operand = value.endsWith('}') || ops[1]?.[0]?.[0] === 2 ? '(' + value + ')' : value;
-  return { value: '{{' + value + '}}', data: '{{...' + operand + '}}' };
+  const wrapped =
+    value.startsWith('{') && value.endsWith('}')
+      ? '{{(' + value + ')}}'
+      : value.startsWith('{') || value.endsWith('}')
+      ? '{{ ' + value + ' }}'
+      : '{{' + value + '}}';
+  return { value: wrapped, data: '{{...' + operand + '}}' };
 };

@@ -1,8 +1,8 @@
 'use strict';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-// Reject unsafe names on *all* platforms. Never normalize a parent path away.
-function canonical(name) {
+// Reject unsafe names. Windows-only reserved names and chars are enforced on win32.
+function canonical(name, platform = process.platform) {
   if (typeof name !== 'string' || name.startsWith('//') || name.includes('\\'))
     throw Error('invalid path');
   const file = name
@@ -10,6 +10,7 @@ function canonical(name) {
     .replace(/^(?:\.\/)+/, '')
     .normalize('NFC');
   const parts = file.split('/');
+  const win32 = platform === 'win32';
   if (
     file.length > 2000 ||
     parts[0].toLowerCase() === '.wmpdec' ||
@@ -18,8 +19,9 @@ function canonical(name) {
         !s ||
         s === '.' ||
         s === '..' ||
-        /[. ]$|[\x00-\x1f<>:"|?*]/.test(s) ||
-        /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(s) ||
+        /[\x00-\x1f:]/.test(s) ||
+        (win32 &&
+          (/[. ]$|[<>"|?*]/.test(s) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) ||
         Buffer.byteLength(s) > 255
     )
   ) {
