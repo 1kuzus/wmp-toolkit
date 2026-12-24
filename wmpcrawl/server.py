@@ -123,6 +123,7 @@ script = None
 session = None  # 需全局持有: Session 对象被回收后 detached 回调不会再触发
 init_event = threading.Event()
 init_result: dict = {}
+rpc_lock = threading.Lock()
 
 pending_searches: dict[str, dict] = {}
 pending_lock = threading.Lock()
@@ -167,6 +168,10 @@ def on_message(message, _data):
 # Frida 在 hook 的 JS 线程上逐个执行 RPC, 并发请求会在 hook 侧排队.
 
 def call_rpc(method: str, *args, timeout: float) -> dict:
+    deadline = time.monotonic() + timeout
+    if not rpc_lock.acquire(timeout=timeout):
+        return {"error": f"RPC {method} 等待队列超时 ({timeout}s)"}
+
     result = [None]
     error = [None]
 
@@ -175,10 +180,13 @@ def call_rpc(method: str, *args, timeout: float) -> dict:
             result[0] = getattr(script.exports_sync, method)(*args)
         except Exception as e:
             error[0] = str(e)
+        finally:
+            rpc_lock.release()
 
     t = threading.Thread(target=worker, daemon=True)
     t.start()
-    t.join(timeout=timeout)
+    rem = max(0.5, deadline - time.monotonic())
+    t.join(timeout=rem)
 
     if t.is_alive():
         return {"error": f"RPC {method} 超时 ({timeout}s)"}

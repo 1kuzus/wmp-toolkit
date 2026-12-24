@@ -79,7 +79,40 @@ var gHgCls = null;       // fs4.hg request
 var gZ27Cls = null;      // fs4.z27 request item
 var gIgCls = null;       // fs4.ig response
 var gA37Cls = null;      // fs4.a37 response item
+var gX27Cls = null;      // fs4.x27 attr item
 var gPbBytesCls = null;  // com.tencent.mm.protobuf.g (protobuf bytes)
+
+// === 常用类缓存（避免热路径重复 Java.use / gFactory.use 堆积 JNI GlobalRef） ===
+var gFCls = null;
+var gLinkedListCls = null;
+var gSystemCls = null;
+var gHashMapCls = null;
+var gUuidCls = null;
+var gL2Cls = null;
+var gN1Cls = null;
+
+function runGc() {
+    try {
+        if (typeof gc === "function") gc();
+    } catch (_) {}
+}
+
+function runSyncRpc(tag, fn) {
+    var result = { error: "not executed" };
+    try {
+        Java.performNow(function () {
+            try {
+                result = fn();
+            } catch (e) {
+                console.log(tag + " error: " + (e.stack || e));
+                result = { error: String(e) };
+            }
+        });
+    } finally {
+        runGc();
+    }
+    return result;
+}
 
 // === ClassLoader 查找（Tinker 优先） ===
 function findClassLoader(callback) {
@@ -113,6 +146,10 @@ function findClassLoader(callback) {
 // === 搜索模块初始化 ===
 function initSearch() {
     gQ1Class = gFactory.use(SEARCH.Q1);
+    gHashMapCls = Java.use("java.util.HashMap");
+    gUuidCls = Java.use("java.util.UUID");
+    gL2Cls = gFactory.use(SEARCH.L2);
+    gN1Cls = gFactory.use(SEARCH.N1);
     gS1 = gFactory.use(SEARCH.J1)[SEARCH.GET_S1]();
     var t0Raw = gFactory.use(SEARCH.N0).c(gFactory.use(SEARCH.T0_IFACE).class);
     var t0Inst = Java.cast(t0Raw, gFactory.use(SEARCH.T0_IMPL));
@@ -153,6 +190,10 @@ function initBatchAppinfo() {
 // === 统一初始化入口 ===
 function initialize(loader) {
     gFactory = Java.ClassFactory.get(loader);
+    gFCls = gFactory.use(PKG.F_CLS);
+    gLinkedListCls = Java.use("java.util.LinkedList");
+    gSystemCls = Java.use("java.lang.System");
+    gX27Cls = gFactory.use("fs4.x27");
     var errors = {};
     var modules = [
         ["search", initSearch],
@@ -172,9 +213,8 @@ function initialize(loader) {
 
 // === 搜索响应 Hook ===
 function installResponseHook() {
-    var System = Java.use("java.lang.System");
     gQ1Class.onGYNetEnd.implementation = function (netId, errType, errCode, errMsg, v0, bArr) {
-        var hash = System.identityHashCode(this);
+        var hash = gSystemCls.identityHashCode(this);
         var searchId = pendingSearches[hash];
         if (!searchId) {
             this.onGYNetEnd(netId, errType, errCode, errMsg, v0, bArr);
@@ -239,27 +279,26 @@ function fixUtf8(garbled) {
 function doTriggerSearch(keywordRaw, offset, searchId) {
     try {
         var keyword = fixUtf8(keywordRaw);
-        var HashMap = Java.use("java.util.HashMap");
-        var map = HashMap.$new();
+        var map = gHashMapCls.$new();
         map.put("query",               keyword);
         map.put("offset",              String(offset));
         map.put("scene",               "20");
-        map.put("sessionId",           gFactory.use(SEARCH.L2)[SEARCH.SESSION_ID](20));
+        map.put("sessionId",           gL2Cls[SEARCH.SESSION_ID](20));
         map.put("type",                "262208");
         map.put("isHomePage",          "false");
         map.put("sceneActionType",     "1");
         map.put("webview_instance_id", "-1");
         map.put("isWeAppMore",         "0");
-        map.put("searchId",            Java.use("java.util.UUID").randomUUID().toString());
+        map.put("searchId",            gUuidCls.randomUUID().toString());
         map.put("requestId",           "");
         map.put("subSessionId",        "");
 
         var l1 = gD0[SEARCH.BUILD_L1](map);
         var q1 = gQ1Class.$new(l1);
-        var idHash = Java.use("java.lang.System").identityHashCode(q1);
+        var idHash = gSystemCls.identityHashCode(q1);
         pendingSearches[idHash] = searchId;
 
-        var q1AsN1 = Java.cast(q1, gFactory.use(SEARCH.N1));
+        var q1AsN1 = Java.cast(q1, gN1Cls);
         var ok = gS1[SEARCH.DISPATCH](q1AsN1);
         if (!ok) {
             delete pendingSearches[idHash];
@@ -284,7 +323,7 @@ function buildPkgRequest(appIds, opts) {
     var ne = gNeCls.$new();
     var list = ne.d.value;
     if (list === null) {
-        list = Java.use("java.util.LinkedList").$new();
+        list = gLinkedListCls.$new();
         ne.d.value = list;
     }
 
@@ -324,7 +363,7 @@ function reflectGet(obj, name) {
 
 function findOeInResult(resultObj) {
     try {
-        var wrapper = Java.cast(resultObj, gFactory.use(PKG.F_CLS));
+        var wrapper = Java.cast(resultObj, gFCls);
         var d = wrapper.d.value;
         if (d) return Java.cast(d, gOeCls);
     } catch (_) {}
@@ -349,17 +388,24 @@ function readCgiError(resultObj) {
     var errCode = 0;
     var errMsg = "";
     try {
-        var et = reflectGet(resultObj, "a");
-        if (et !== null) errType = parseInt(String(et), 10);
-    } catch (_) {}
-    try {
-        var ec = reflectGet(resultObj, "b");
-        if (ec !== null) errCode = parseInt(String(ec), 10);
-    } catch (_) {}
-    try {
-        var em = reflectGet(resultObj, "c");
-        if (em !== null) errMsg = String(em);
-    } catch (_) {}
+        var f = Java.cast(resultObj, gFCls);
+        if (f.a.value !== null && f.a.value !== undefined) errType = parseInt(String(f.a.value), 10);
+        if (f.b.value !== null && f.b.value !== undefined) errCode = parseInt(String(f.b.value), 10);
+        if (f.c.value !== null && f.c.value !== undefined) errMsg = String(f.c.value);
+    } catch (_) {
+        try {
+            var et = reflectGet(resultObj, "a");
+            if (et !== null) errType = parseInt(String(et), 10);
+        } catch (_) {}
+        try {
+            var ec = reflectGet(resultObj, "b");
+            if (ec !== null) errCode = parseInt(String(ec), 10);
+        } catch (_) {}
+        try {
+            var em = reflectGet(resultObj, "c");
+            if (em !== null) errMsg = String(em);
+        } catch (_) {}
+    }
     if (errType !== 0 || errCode !== 0) {
         return {
             error: "CGI err=" + errType + "/" + errCode + (errMsg ? " " + errMsg : ""),
@@ -391,7 +437,8 @@ function extractPkgResult(resultObj) {
     }
 
     var packages = [];
-    for (var i = 0; i < list.size(); i++) {
+    var size = list.size();
+    for (var i = 0; i < size; i++) {
         var item = Java.cast(list.get(i), gL63Cls);
         var pkg = {};
         try { pkg.errCode = item.d.value; } catch (_) {}
@@ -428,7 +475,7 @@ function doFetchPkg(appIds, opts) {
 function unwrapResp(resultObj, cls) {
     var d = null;
     try {
-        d = Java.cast(resultObj, gFactory.use("com.tencent.mm.modelbase.f")).d.value;
+        d = Java.cast(resultObj, gFCls).d.value;
     } catch (_) {}
     if (!d) {
         try { d = reflectGet(resultObj, "d"); } catch (_) {}
@@ -441,12 +488,10 @@ function unwrapResp(resultObj, cls) {
 function readAttrs(list) {
     var attrs = [];
     if (!list) return attrs;
-    for (var i = 0; i < list.size(); i++) {
-        var item = list.get(i);
-        var n = "", v = "";
-        try { n = String(reflectGet(item, "d") || ""); } catch (_) {}
-        try { v = String(reflectGet(item, "e") || ""); } catch (_) {}
-        attrs.push({ name: n, value: v });
+    var size = list.size();
+    for (var i = 0; i < size; i++) {
+        var x27 = Java.cast(list.get(i), gX27Cls);
+        attrs.push({ name: String(x27.d.value || ""), value: String(x27.e.value || "") });
     }
     return attrs;
 }
@@ -476,10 +521,11 @@ function doFetchBatchAppinfo(appIds) {
     var hg = gHgCls.$new();
     hg.e.value = 107;
     var reqList = hg.d.value;
+    var emptyBytes = gPbBytesCls.$new(Java.array("byte", []), 0, 0);
     for (var i = 0; i < appIds.length; i++) {
         var z27 = gZ27Cls.$new();
         z27.f.value = String(appIds[i]);
-        z27.e.value = gPbBytesCls.$new(Java.array("byte", []), 0, 0);
+        z27.e.value = emptyBytes;
         reqList.add(z27);
     }
 
@@ -498,7 +544,8 @@ function doFetchBatchAppinfo(appIds) {
     var items = [];
     var list = ig.d.value;
     if (list) {
-        for (var j = 0; j < list.size(); j++) {
+        var size = list.size();
+        for (var j = 0; j < size; j++) {
             var a37 = Java.cast(list.get(j), gA37Cls);
             items.push({ username: String(a37.d.value || ""), attrs: readAttrs(a37.f.value) });
         }
@@ -528,32 +575,18 @@ rpc.exports = {
         }
         if (appIds.length === 0) return { error: "appId is required" };
 
-        var result = { error: "not executed" };
-        Java.performNow(function () {
-            try {
-                result = doFetchPkg(appIds, opts);
-            } catch (e) {
-                console.log("[pkg] fetchPkg error: " + (e.stack || e));
-                result = { error: String(e) };
-            }
+        return runSyncRpc("[pkg] fetchPkg", function () {
+            return doFetchPkg(appIds, opts);
         });
-        return result;
     },
 
     fetchAppinfo: function (appIdRaw) {
         var appId = String(appIdRaw || "");
         if (!appId) return { error: "appId is required" };
 
-        var result = { error: "not executed" };
-        Java.performNow(function () {
-            try {
-                result = doFetchAppinfo(appId);
-            } catch (e) {
-                console.log("[appinfo] error: " + (e.stack || e));
-                result = { error: String(e) };
-            }
+        return runSyncRpc("[appinfo]", function () {
+            return doFetchAppinfo(appId);
         });
-        return result;
     },
 
     fetchBatchAppinfo: function (appIdRaw) {
@@ -565,16 +598,9 @@ rpc.exports = {
         }
         if (appIds.length === 0) return { error: "appId is required" };
 
-        var result = { error: "not executed" };
-        Java.performNow(function () {
-            try {
-                result = doFetchBatchAppinfo(appIds);
-            } catch (e) {
-                console.log("[batchappinfo] error: " + (e.stack || e));
-                result = { error: String(e) };
-            }
+        return runSyncRpc("[batchappinfo]", function () {
+            return doFetchBatchAppinfo(appIds);
         });
-        return result;
     }
 };
 
