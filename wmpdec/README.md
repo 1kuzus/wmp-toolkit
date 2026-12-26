@@ -1,4 +1,4 @@
-# wmpdec（WeChat Mini Program Decompiler）
+# wmpdec (WeChat Mini Program Decompiler)
 
 `wmpdec` 是一个小程序反编译工具，用于从 `.wxapkg` 包中还原出小程序项目代码。
 

@@ -1,4 +1,4 @@
-# wmpdbg（WeChat Mini Program Debugger）
+# wmpdbg (WeChat Mini Program Debugger)
 
 `wmpdbg` 是一个用于开启**微信小程序逻辑层调试**并将其连接到 Chrome DevTools 的命令行工具，支持 Windows、macOS 和 Android 平台的微信客户端。
 
