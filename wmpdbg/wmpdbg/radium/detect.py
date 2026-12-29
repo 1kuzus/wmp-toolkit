@@ -56,7 +56,7 @@ def alive_pids(pids):
     return [p for p in pids if _pid_alive(p)]
 
 
-def _mac_app():
+def mac_app():
     if _MAC_APP_DEFAULT.exists():
         return _MAC_APP_DEFAULT
     try:
@@ -70,7 +70,9 @@ def _mac_app():
     return _MAC_APP_DEFAULT
 
 
-def _mac_build(app):
+def mac_build(app=None):
+    if app is None:
+        app = mac_app()
     plist = app / "Contents/MacOS/WeChatAppEx.app/Contents/Info.plist"
     try:
         raw = subprocess.check_output(["defaults", "read", str(plist), "CFBundleVersion"], text=True).strip()
@@ -93,12 +95,12 @@ def _mac_pids():
 def detect_mac():
     return {
         "pids": _mac_pids(),
-        "build": _mac_build(_mac_app()),
+        "build": mac_build(),
         "sip_enabled": sip_enabled(),
     }
 
 
-def _radium_roots():
+def radium_roots():
     roots = []
     for key in ("APPDATA", "LOCALAPPDATA"):
         base = os.environ.get(key)
@@ -107,17 +109,19 @@ def _radium_roots():
     return roots
 
 
-def _has_flue(build_dir):
+def has_flue(build_dir):
     return (build_dir / "flue.dll").is_file() or (build_dir / "extracted" / "runtime" / "flue.dll").is_file()
 
 
-def _newest_build(roots):
+def newest_windows_build(roots=None):
+    if roots is None:
+        roots = radium_roots()
     found = []
     for root in roots:
         if not root.is_dir():
             continue
         for d in root.iterdir():
-            if d.name.isdigit() and _has_flue(d):
+            if d.name.isdigit() and has_flue(d):
                 found.append(d.name)
     return sorted(found, key=int, reverse=True)[0] if found else None
 
@@ -206,7 +210,7 @@ def detect_windows():
             build = m.group(1)
             break
     if not build:
-        build = _newest_build(_radium_roots())
+        build = newest_windows_build()
 
     return {"pids": pids, "build": build}
 
@@ -405,15 +409,19 @@ def linux_appex_pids():
     return sorted(roots or fallbacks)
 
 
-def detect_linux():
-    pids = linux_appex_pids()
-    binary = None
+def resolve_linux_appex(pids=None):
+    if pids is None:
+        pids = linux_appex_pids()
     for pid in pids:
         binary = linux_pid_appex(pid)
         if binary is not None:
-            break
-    if binary is None:
-        binary = linux_disk_appex()
+            return binary
+    return linux_disk_appex()
+
+
+def detect_linux():
+    pids = linux_appex_pids()
+    binary = resolve_linux_appex(pids)
     build = elf_build_tag(binary) if binary is not None else None
     return {
         "pids": pids,

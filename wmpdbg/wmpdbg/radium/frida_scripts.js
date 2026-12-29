@@ -1,6 +1,7 @@
 'use strict';
 
 const CFG = @@CONFIG@@;
+const OFFSETS = CFG.offsets;
 
 const SCENE_WHITELIST = [
   1005, 1007, 1008, 1011, 1012, 1027, 1035, 1037, 1053, 1074,
@@ -162,7 +163,7 @@ function forceDebugReg(ctx) {
 
 function applySceneConfig(baseArg) {
   try {
-    const chain = CFG.SceneChain;
+    const chain = OFFSETS.SceneChain;
     if (!chain || chain.length === 0) return;
     const cfgPtr = walkChain(baseArg, chain);
     if (!cfgPtr) return;
@@ -174,8 +175,8 @@ function applySceneConfig(baseArg) {
     log('scene ' + scene + ' -> 1101');
     scenePtr.writeInt(1101);
 
-    if (CFG.RemoteDebugModeOffset !== undefined && CFG.RemoteDebugModeOffset !== null) {
-      const modePtr = cfgPtr.add(CFG.RemoteDebugModeOffset);
+    if (OFFSETS.RemoteDebugModeOffset !== undefined && OFFSETS.RemoteDebugModeOffset !== null) {
+      const modePtr = cfgPtr.add(OFFSETS.RemoteDebugModeOffset);
       const prevMode = modePtr.readInt();
       if (prevMode !== 1) {
         log('remote_debug_mode ' + prevMode + ' -> 1');
@@ -185,10 +186,10 @@ function applySceneConfig(baseArg) {
 
     const wsUrl = 'ws://127.0.0.1:' + (CFG.reconnectPort || 9421);
     let wroteUrlPtr = null;
-    if (!CFG.WSStartOffset && CFG.WebSocketURLChain && CFG.WebSocketURLChain.length > 0) {
-      const urlBase = walkChain(baseArg, CFG.WebSocketURLChain);
+    if (!OFFSETS.WSStartOffset && OFFSETS.WebSocketURLChain && OFFSETS.WebSocketURLChain.length > 0) {
+      const urlBase = walkChain(baseArg, OFFSETS.WebSocketURLChain);
       if (urlBase) {
-        wroteUrlPtr = urlBase.add(CFG.WebSocketURLChain[CFG.WebSocketURLChain.length - 1]);
+        wroteUrlPtr = urlBase.add(OFFSETS.WebSocketURLChain[OFFSETS.WebSocketURLChain.length - 1]);
         if (readLibcxxString(wroteUrlPtr) !== wsUrl) {
           log('ws_url -> ' + wsUrl);
           writeLibcxxStringShort(wroteUrlPtr, wsUrl);
@@ -196,8 +197,8 @@ function applySceneConfig(baseArg) {
       }
     }
 
-    if (CFG.DebugStringOffset !== undefined && CFG.DebugStringOffset !== null) {
-      const dbgPtr = cfgPtr.add(CFG.DebugStringOffset);
+    if (OFFSETS.DebugStringOffset !== undefined && OFFSETS.DebugStringOffset !== null) {
+      const dbgPtr = cfgPtr.add(OFFSETS.DebugStringOffset);
       if ((!wroteUrlPtr || !dbgPtr.equals(wroteUrlPtr)) && !readLibcxxString(dbgPtr)) {
         log('debug_str -> ' + wsUrl);
         writeLibcxxStringShort(dbgPtr, wsUrl);
@@ -226,7 +227,7 @@ function patchScene(base, offset) {
 }
 
 function patchGatePredicate(base, offset) {
-  const chain = CFG.SceneChain;
+  const chain = OFFSETS.SceneChain;
   if (!chain || chain.length === 0) return;
   Interceptor.attach(base.add(offset), {
     onEnter(args) {
@@ -253,7 +254,7 @@ function patchGatePredicate(base, offset) {
 }
 
 function patchWsStartArenaUrl(base, offset) {
-  const chain = CFG.WebSocketURLChain;
+  const chain = OFFSETS.WebSocketURLChain;
   if (!chain || chain.length === 0) return;
   const wsUrl = 'ws://127.0.0.1:' + (CFG.reconnectPort || 9421);
   const fakePtr = getArenaUrlPtr(wsUrl);
@@ -278,14 +279,14 @@ function patchWsStartArenaUrl(base, offset) {
       if (this.slot) {
         try {
           this.slot.writePointer(this.orig);
-        } catch (_e) {}
+        } catch (_) {}
       }
     },
   });
 }
 
 function patchAllFilters(modBase, fn) {
-  const targets = [CFG.CDPFilterHookOffset].concat(CFG.CDPFilterExtraOffsets || []);
+  const targets = [OFFSETS.CDPFilterHookOffset].concat(OFFSETS.CDPFilterExtraOffsets || []);
   const seen = {};
   for (let i = 0; i < targets.length; i++) {
     const key = String(targets[i] || '');
@@ -303,7 +304,7 @@ rpc.exports = {
         Memory.patchCode(item.addr, item.bytes.byteLength, code => {
           code.writeByteArray(item.bytes);
         });
-      } catch (_e) {}
+      } catch (_) {}
     }
   },
 };
@@ -316,26 +317,26 @@ rpc.exports = {
     return;
   }
 
-  if (CFG.CBORToJSONOffset) {
-    const cborOff = ptr(CFG.CBORToJSONOffset);
+  if (OFFSETS.CBORToJSONOffset) {
+    const cborOff = ptr(OFFSETS.CBORToJSONOffset);
     patchAllFilters(mod.base, (base, off) => patchCdpFilterSret(base, off, cborOff));
-  } else if (CFG.CastToJsonOffset) {
-    const castOff = ptr(CFG.CastToJsonOffset);
+  } else if (OFFSETS.CastToJsonOffset) {
+    const castOff = ptr(OFFSETS.CastToJsonOffset);
     patchAllFilters(mod.base, (base, off) => patchCdpFilterCastToJson(base, off, castOff));
   } else {
-    patchCdpFilterLegacy(mod.base, ptr(CFG.CDPFilterHookOffset));
+    patchCdpFilterLegacy(mod.base, ptr(OFFSETS.CDPFilterHookOffset));
   }
 
-  const loadStartOff = ptr(CFG.LoadStartHookOffset);
-  const sceneGateOff = CFG.SceneGateOffset ? ptr(CFG.SceneGateOffset) : null;
-  const sameGate = Boolean(sceneGateOff && sceneGateOff.equals(loadStartOff) && CFG.GateMode !== 'retval');
+  const loadStartOff = ptr(OFFSETS.LoadStartHookOffset);
+  const sceneGateOff = OFFSETS.SceneGateOffset ? ptr(OFFSETS.SceneGateOffset) : null;
+  const sameGate = Boolean(sceneGateOff && sceneGateOff.equals(loadStartOff) && OFFSETS.GateMode !== 'retval');
 
-  if (sameGate && CFG.SceneChain) {
+  if (sameGate && OFFSETS.SceneChain) {
     patchLoadStart(mod.base, loadStartOff, true);
   } else {
     patchLoadStart(mod.base, loadStartOff, false);
-    if (sceneGateOff && CFG.SceneChain) {
-      if (CFG.GateMode === 'retval') {
+    if (sceneGateOff && OFFSETS.SceneChain) {
+      if (OFFSETS.GateMode === 'retval') {
         patchGatePredicate(mod.base, sceneGateOff);
       } else {
         patchScene(mod.base, sceneGateOff);
@@ -343,8 +344,8 @@ rpc.exports = {
     }
   }
 
-  if (CFG.WSStartOffset && CFG.WebSocketURLKind === 'protobuf_arena_ptr' && CFG.WebSocketURLChain) {
-    patchWsStartArenaUrl(mod.base, ptr(CFG.WSStartOffset));
+  if (OFFSETS.WSStartOffset && OFFSETS.WebSocketURLKind === 'protobuf_arena_ptr' && OFFSETS.WebSocketURLChain) {
+    patchWsStartArenaUrl(mod.base, ptr(OFFSETS.WSStartOffset));
   }
 
   log('patches installed on ' + name + ' (' + mod.path + ')');

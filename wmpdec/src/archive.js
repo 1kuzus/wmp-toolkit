@@ -1,4 +1,5 @@
 'use strict';
+
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 // Reject unsafe names. Windows-only reserved names and chars are enforced on win32.
@@ -34,8 +35,8 @@ function parseArchive(data, warn = () => {}) {
   if (data.length < 18 || data[0] !== 0xbe || data[13] !== 0xed) {
     throw Error('Expected an unencrypted wxapkg (BE … ED). No files written.');
   }
-  const end = data.readUInt32BE(5) + 14,
-    count = data.readUInt32BE(14);
+  const end = data.readUInt32BE(5) + 14;
+  const count = data.readUInt32BE(14);
   if (end > data.length || end < 18 || count > (end - 18) / 13 || count > 500000)
     throw Error('Invalid index length/count');
   const files = new Map();
@@ -47,8 +48,8 @@ function parseArchive(data, warn = () => {}) {
     if (!n || p + n + 8 > end) throw Error('Invalid name length');
     const original = decoder.decode(data.subarray(p, p + n));
     p += n;
-    const offset = data.readUInt32BE(p),
-      size = data.readUInt32BE(p + 4);
+    const offset = data.readUInt32BE(p);
+    const size = data.readUInt32BE(p + 4);
     p += 8;
     if (offset < end || offset + size > data.length) throw Error('Entry outside data area: ' + original);
     let name;
@@ -68,4 +69,5 @@ function parseArchive(data, warn = () => {}) {
     warn('Header body size differs from physical length');
   return { count, files };
 }
+
 module.exports = { canonical, parseArchive };

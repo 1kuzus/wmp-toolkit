@@ -1,7 +1,6 @@
 {
   "name": "wmpdec",
   "version": "3.2.3",
-  "license": "GPL-3.0-or-later",
   "description": "Offline static unpacker for WeChat mini programs and games",
   "bin": {
     "wmpdec": "cli.js"

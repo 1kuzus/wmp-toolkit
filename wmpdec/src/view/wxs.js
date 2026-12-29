@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const path = require('node:path').posix;
-const { walk, clean, parse } = require('../static');
+
+const { walk, clean, parse, relativePath } = require('../static');
+
 const reserved =
   /^(?:break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|finally|for|function|if|import|in|instanceof|new|return|super|switch|this|throw|try|typeof|var|void|while|with)$/;
 
@@ -68,7 +68,7 @@ function moduleBody(fn, source, sourcePath) {
   const first = body[0]?.declarations?.[0]?.id.name === 'nv_module' ? 1 : 0;
   const last = body.at(-1)?.type === 'ReturnStatement' ? body.length - 1 : body.length;
   if (first >= last) return '';
-  let start = body[first].start;
+  const start = body[first].start;
   const end = body[last - 1].end;
   const edits = new Map();
   const propKeys = new Set();
@@ -86,8 +86,7 @@ function moduleBody(fn, source, sourcePath) {
     if (node.type === 'CallExpression' && node.callee?.callee?.name === 'nv_require') {
       const arg = node.callee.arguments[0]?.value;
       if (typeof arg === 'string' && arg.startsWith('p_')) {
-        let relative = path.relative(path.dirname(sourcePath), clean(arg.slice(2)));
-        if (!relative.startsWith('.')) relative = './' + relative;
+        const relative = relativePath(sourcePath, arg.slice(2));
         edits.set(node.start, [node.end, 'require(' + JSON.stringify(relative) + ')']);
         return false;
       }
@@ -117,10 +116,10 @@ function moduleBody(fn, source, sourcePath) {
   return result;
 }
 
-module.exports = function wxs(ast, source, put, warn) {
-  const defs = new Map(),
-    functions = new Map(),
-    modules = new Map();
+function recoverWxs(ast, source, put, warn) {
+  const defs = new Map();
+  const functions = new Map();
+  const modules = new Map();
   for (const s of ast.body) {
     if (s.type === 'FunctionDeclaration' && /^n[mp]_/.test(s.id.name)) functions.set(s.id.name, s);
     if (s.declarations?.[0]?.id.name === 'nv_require') {
@@ -150,26 +149,25 @@ module.exports = function wxs(ast, source, put, warn) {
       const raw = left.object.property.value;
       if (!raw?.endsWith('.wxml')) continue;
       const file = clean(raw);
-      const module = left.property.value;
+      const modName = left.property.value;
       const target = (right.right || right)?.arguments?.[0]?.value;
-      if (!target || !module) continue;
+      if (!target || !modName) continue;
       let tag, src, script;
       if (target.startsWith('m_')) {
         script = modules.get(target);
         if (!script) throw Error('Missing inline WXS ' + target);
-        tag = '<wxs module="' + module + '">\n' + script + '\n</wxs>\n';
+        tag = '<wxs module="' + modName + '">\n' + script + '\n</wxs>\n';
       } else {
-        src = path.relative(path.dirname(file), clean(target.slice(2)));
-        if (!src.startsWith('.')) src = './' + src;
-        tag = '<wxs module="' + module + '" src="' + src + '"/>\n';
+        src = relativePath(file, target.slice(2));
+        tag = '<wxs module="' + modName + '" src="' + src + '"/>\n';
       }
       // The WXS attachment can be in a different WCC group from its page.
       // Leave this relation separate until all renderers have been visited.
-      put(file, tag, { module, src, script });
+      put(file, tag, { module: modName, src, script });
     } catch (e) {
       warn('WXS reference: ' + e.message);
     }
   }
-};
+}
 
-module.exports.moduleBody = moduleBody;
+module.exports = { recoverWxs, moduleBody };

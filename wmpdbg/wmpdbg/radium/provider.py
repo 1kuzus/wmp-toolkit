@@ -67,9 +67,9 @@ class RadiumProvider(Provider):
                     except Exception:
                         continue
                     if category == protocol.CATEGORY_CHROME_DEVTOOLS_RESULT:
-                        payload, jsctx = protocol.decode_chrome_devtools(inner)
+                        payload, _jsctx = protocol.decode_chrome_devtools(inner)
                         if payload and self._cdp_out:
-                            self._cdp_out(jsctx, payload)
+                            self._cdp_out(payload)
             except Exception:
                 pass
             finally:
@@ -106,7 +106,12 @@ class RadiumProvider(Provider):
         if not pids:
             raise RuntimeError("WeChatAppEx is not running; open a mini-program first, then re-run.")
 
-        payload = {**resolved, **self._hook_abi(resolved), "reconnectPort": RECONNECT_PORT}
+        offsets_cfg = {k: v for k, v in resolved.items() if not str(k).startswith("__")}
+        payload = {
+            **self._hook_abi(resolved),
+            "reconnectPort": RECONNECT_PORT,
+            "offsets": offsets_cfg,
+        }
         src = _FRIDA_JS.read_text(encoding="utf-8").replace("@@CONFIG@@", json.dumps(payload, ensure_ascii=False))
 
         def on_message(message, _data):
@@ -135,10 +140,10 @@ class RadiumProvider(Provider):
                 msg += f" last error: {last_err}."
             raise RuntimeError(msg + self._attach_hint(info))
 
-    def send(self, context_key, cdp_json_str):
-        self.send_sequence(context_key, [cdp_json_str])
+    def send(self, cdp_json_str):
+        self.send_sequence([cdp_json_str])
 
-    def send_sequence(self, context_key, messages):
+    def send_sequence(self, messages):
         if not messages or not self._runtime_clients or not self._loop:
             return
         blobs = []
@@ -148,7 +153,6 @@ class RadiumProvider(Provider):
                 protocol.encode_chrome_devtools(
                     cdp_json_str,
                     op_id=random.randint(1, 2**31 - 1),
-                    jscontext_id=context_key or "",
                     seq=self._seq,
                 )
             )

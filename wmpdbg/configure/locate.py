@@ -1,47 +1,19 @@
 import os
-import re
-import subprocess
 from pathlib import Path
 
 from wmpdbg.radium.detect import (
     elf_build_tag,
-    linux_appex_pids,
-    linux_disk_appex,
-    linux_pid_appex,
+    mac_app,
+    mac_build,
+    newest_windows_build,
+    radium_roots,
+    resolve_linux_appex,
 )
 
-_MAC_APP_DEFAULT = Path("/Applications/WeChat.app")
 _MAC_FRAMEWORK_ROOTS = (
     "Contents/MacOS/WeChatAppEx.app/Contents/Resources/WeChatAppEx Framework.framework/Versions",
     "Contents/MacOS/WeChatAppEx.app/Contents/Frameworks/WeChatAppEx Framework.framework/Versions",
 )
-_WIN_RADIUM_REL = ("Tencent", "xwechat", "xplugin", "Plugins", "RadiumWMPF")
-
-
-def _mac_app():
-    if _MAC_APP_DEFAULT.exists():
-        return _MAC_APP_DEFAULT
-    try:
-        found = subprocess.check_output(
-            ["mdfind", "kMDItemCFBundleIdentifier == 'com.tencent.xinWeChat'"], text=True
-        ).strip().splitlines()
-        if found:
-            return Path(found[0])
-    except Exception:
-        pass
-    return _MAC_APP_DEFAULT
-
-
-def _mac_build(app):
-    plist = app / "Contents/MacOS/WeChatAppEx.app/Contents/Info.plist"
-    try:
-        raw = subprocess.check_output(["defaults", "read", str(plist), "CFBundleVersion"], text=True).strip()
-    except Exception:
-        return None
-    parts = re.findall(r"\d+", raw)
-    if len(parts) >= 2:
-        return parts[1]
-    return parts[0] if parts else None
 
 
 def _mac_framework(app):
@@ -76,32 +48,8 @@ def _mac_framework(app):
 
 
 def locate_mac():
-    app = _mac_app()
-    return {"build": _mac_build(app), "binary": _mac_framework(app)}
-
-
-def _radium_roots():
-    roots = []
-    for key in ("APPDATA", "LOCALAPPDATA"):
-        base = os.environ.get(key)
-        if base:
-            roots.append(Path(base).joinpath(*_WIN_RADIUM_REL))
-    return roots
-
-
-def _has_flue(build_dir):
-    return (build_dir / "flue.dll").is_file() or (build_dir / "extracted" / "runtime" / "flue.dll").is_file()
-
-
-def _newest_build(roots):
-    found = []
-    for root in roots:
-        if not root.is_dir():
-            continue
-        for d in root.iterdir():
-            if d.name.isdigit() and _has_flue(d):
-                found.append(d.name)
-    return sorted(found, key=int, reverse=True)[0] if found else None
+    app = mac_app()
+    return {"build": mac_build(app), "binary": _mac_framework(app)}
 
 
 def _find_flue(roots, build):
@@ -120,18 +68,12 @@ def _find_flue(roots, build):
 
 
 def locate_windows(build=None):
-    roots = _radium_roots()
-    build = str(build) if build else _newest_build(roots)
+    roots = radium_roots()
+    build = str(build) if build else newest_windows_build(roots)
     return {"build": build, "binary": _find_flue(roots, build)}
 
 
 def locate_linux(build=None):
-    binary = None
-    for pid in linux_appex_pids():
-        binary = linux_pid_appex(pid)
-        if binary is not None:
-            break
-    if binary is None:
-        binary = linux_disk_appex()
+    binary = resolve_linux_appex()
     resolved_build = str(build) if build else (elf_build_tag(binary) if binary is not None else None)
     return {"build": resolved_build, "binary": str(binary) if binary is not None else None}

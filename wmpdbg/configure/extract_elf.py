@@ -1,17 +1,17 @@
 import bisect
-import re
 import struct
 from pathlib import Path
 
-from configure.extract_macho import _find_offsets, extract_arm64_image
-from configure.extract_x64 import extract_x64, leaf_end_to_int3
-from wmpdbg.radium.detect import elf_build_tag  # noqa: F401
+from configure.extract_macho import extract_arm64_image
+from configure.extract_x64 import X64BinaryImage, extract_x64
 
 _EM_X86_64 = 62
 _EM_AARCH64 = 183
+_PT_LOAD = 1
+_PT_GNU_EH_FRAME = 0x6474E550
 
 
-class _ElfImage:
+class _ElfImage(X64BinaryImage):
     addr_mask = 0xFFFFFFFFFFFFFFFF
 
     def __init__(self, data):
@@ -26,11 +26,14 @@ class _ElfImage:
         e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHHHH", data, 54)
 
         self.loads = []
+        pt_eh_frame = None
         for i in range(e_phnum):
             off = e_phoff + i * e_phentsize
             p_type, p_flags, p_offset, p_vaddr, _pa, p_filesz, p_memsz, _al = struct.unpack_from("<IIQQQQQQ", data, off)
-            if p_type == 1:  # PT_LOAD
+            if p_type == _PT_LOAD:
                 self.loads.append((p_vaddr, p_memsz, p_offset, p_filesz, p_flags))
+            elif p_type == _PT_GNU_EH_FRAME and pt_eh_frame is None:
+                pt_eh_frame = (p_vaddr, p_offset, p_filesz)
         if not self.loads:
             raise ValueError("ELF has no PT_LOAD segments")
         self.base_vaddr = min(pv for pv, *_ in self.loads)
@@ -59,7 +62,7 @@ class _ElfImage:
             self.text_off = exec_seg[2]
             self.text_size = exec_seg[3]
 
-        self._func_starts, self._func_ends = self._parse_eh_frame_hdr(sections)
+        self._func_starts, self._func_ends = self._parse_eh_frame_hdr(sections, pt_eh_frame)
         self.preset_entries = self._func_starts
         if self.e_machine == _EM_AARCH64:
             self.code = memoryview(data)[self.text_off:self.text_off + (self.text_size & ~3)].cast("I")
@@ -78,39 +81,11 @@ class _ElfImage:
                 return (pv - self.base_vaddr) + (foff - po)
         return None
 
-    def in_text(self, rva):
-        return self.text_va <= rva < self.text_va + self.text_size
-
     def at(self, rva):
         return self.code[(rva - self.text_va) >> 2]
 
-    def cstring_start_va(self, needle):
-        out = []
-        for h in _find_offsets(self.data, needle):
-            start = self.data.rfind(b"\x00", 0, h) + 1
-            va = self.off_to_va(start)
-            if va is not None and va not in out:
-                out.append(va)
-        return out
-
-    def cstring_at(self, rva):
-        off = self.va_to_off(rva)
-        if off is None:
-            return b""
-        end = self.data.find(b"\x00", off)
-        return self.data[off:end if end >= 0 else off]
-
-    def _parse_eh_frame_hdr(self, sections):
-        hdr_info = sections.get(".eh_frame_hdr")
-        if not hdr_info:
-            for i in range(struct.unpack_from("<H", self.data, 56)[0]):
-                e_phoff, = struct.unpack_from("<Q", self.data, 32)
-                e_phentsize, = struct.unpack_from("<H", self.data, 54)
-                off = e_phoff + i * e_phentsize
-                p_type, _fl, p_off, p_va, _pa, p_fsz = struct.unpack_from("<IIQQQQ", self.data, off)
-                if p_type == 0x6474E550:  # PT_GNU_EH_FRAME
-                    hdr_info = (p_va, p_off, p_fsz)
-                    break
+    def _parse_eh_frame_hdr(self, sections, pt_eh_frame):
+        hdr_info = sections.get(".eh_frame_hdr") or pt_eh_frame
         if not hdr_info:
             return [], {}
 
@@ -158,24 +133,6 @@ class _ElfImage:
         if b <= rva < e:
             return b, e
         return None
-
-    def span(self, rva):
-        fn = self.containing_fn(rva)
-        if fn and fn[0] == rva:
-            return fn
-        end = leaf_end_to_int3(self, rva, limit=0x80) if self.e_machine == _EM_X86_64 else (rva + 0x100)
-        if fn:
-            end = min(end, fn[1])
-        return rva, end
-
-    def span_full(self, rva):
-        fn = self.containing_fn(rva)
-        if fn and fn[0] == rva:
-            return fn
-        end = leaf_end_to_int3(self, rva, limit=0x100) if self.e_machine == _EM_X86_64 else (rva + 0x100)
-        if fn:
-            end = min(end, fn[1])
-        return rva, end
 
 
 def extract_elf(binary):

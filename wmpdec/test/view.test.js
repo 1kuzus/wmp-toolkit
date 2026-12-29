@@ -1,15 +1,15 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const acorn = require('acorn');
-const recover = require('../src/view');
+const recoverViews = require('../src/view');
 
 function run(source, file = 'page-frame.html') {
   const files = new Map([[file, Buffer.from(source)]]);
   const warnings = [];
   const output = new Map();
-  recover({
+  recoverViews({
     files,
     emit(path, text) {
       assert.equal(arguments.length, 2);
@@ -127,7 +127,7 @@ test('WXS bindings join renderers across WCC groups and files without crossing s
     [prefix + 'webview.app.js', Buffer.from(links(20))],
   ]);
   const output = new Map();
-  recover({ files, emit: (name, text) => output.set(name, text), warn: assert.fail });
+  recoverViews({ files, emit: (name, text) => output.set(name, text), warn: assert.fail });
   for (const [scope, value] of [
     ['', 10],
     [prefix, 20],
@@ -235,4 +235,31 @@ test('classic WCC rawAttr restores model:* two-way bindings and removes duplicat
   assert.match(wxml, /<input class="input-cls" model:value="\{\{phone\}\}"><\/input>/);
   assert.match(wxml, /<tabs model:active-tab="\{\{ activeTab \}\}"><\/tabs>/);
   assert.doesNotMatch(wxml, /\s(?:value|activeTab)=/);
+});
+
+test('styles preserve rpx spacing operators inside calc() and keep negative values outside', () => {
+  const source = `
+    setCssToHead([
+      ".a{width:calc(100% ", [0, +40], ");height:calc(100% ", [0, -20], ");margin-top:", [0, -16], ";padding:", [0, 12], ";}"
+    ], undefined, { path: "./pages/calc.wxss" });
+  `;
+  const { output, warnings } = run(source);
+  assert.deepEqual(warnings, []);
+  assert.equal(
+    output.get('pages/calc.wxss'),
+    '.a{width:calc(100% + 40rpx);height:calc(100% - 20rpx);margin-top:-16rpx;padding:12rpx;}'
+  );
+});
+
+test('cli rejects mutually exclusive --no-format and --format-all flags', () => {
+  const { spawnSync } = require('node:child_process');
+  const cliPath = require('node:path').join(__dirname, '..', 'cli.js');
+  for (const args of [
+    ['a.wxapkg', '--no-format', '--format-all'],
+    ['a.wxapkg', '--format-all', '--no-format'],
+  ]) {
+    const res = spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8' });
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /\[--no-format \| --format-all\]/);
+  }
 });

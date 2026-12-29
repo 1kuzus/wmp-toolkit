@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+
 const { clean, literal, parse, walk } = require('../static');
 const { scopeOf, scoped } = require('../plugins');
 const restore = require('./expressions');
@@ -7,7 +7,7 @@ const render = require('./render');
 const styles = require('./styles');
 const compiled = require('./compiled');
 const { restore: modern } = require('./modern');
-const wxs = require('./wxs');
+const { recoverWxs } = require('./wxs');
 
 // The compiler interns previous array elements (including nested paths,
 // e.g. z[1][2]). Keep the original table separate from its rendered strings.
@@ -86,18 +86,19 @@ function renderGroup(source, name, put, warn) {
   const prefix = name.match(/\$gwx_(wx[0-9a-f]{16})(?:_|$)/i)?.[1];
   const emit = (file, content, binding) => {
     const path = clean(file);
-    const scoped = prefix && !path.startsWith('__plugin__/') ? '__plugin__/' + prefix + '/' + path : path;
-    put(scoped, content, binding);
+    const scopedPath =
+      prefix && !path.startsWith('__plugin__/') ? '__plugin__/' + prefix + '/' + path : path;
+    put(scopedPath, content, binding);
   };
   const start = source.search(/\bvar\s+(?:nv_require|x)\s*=/);
   if (start < 0) return;
   const pools = collectPools(source.slice(0, start), warn);
   const section = source.slice(start);
   const tree = parse(section);
-  const funcs = new Map(),
-    entries = new Map(),
-    templates = new Map();
-  wxs(tree, section, emit, warn);
+  const funcs = new Map();
+  const entries = new Map();
+  const templates = new Map();
+  recoverWxs(tree, section, emit, warn);
   let x = [];
   for (const stmt of tree.body) {
     for (const d of stmt.declarations || []) {
@@ -176,8 +177,8 @@ function bindingsXml(modules, renderer) {
       .replace(/"/g, '&quot;')
       .replace(/\r/g, '&#13;');
   const rows = ['<bindings renderer="' + renderer + '">'];
-  for (const { module, src, script } of modules.values()) {
-    const start = '  <wxs module="' + xml(module) + '"';
+  for (const { module: modName, src, script } of modules.values()) {
+    const start = '  <wxs module="' + xml(modName) + '"';
     rows.push(src !== undefined ? start + ' src="' + xml(src) + '"/>' : start + '>' + xml(script) + '</wxs>');
   }
   return rows.join('\n') + '\n</bindings>\n';
@@ -191,8 +192,8 @@ module.exports = function recoverViews({ files, emit, warn = () => {}, onTemplat
   const fallbacks = new Map();
   const links = new Map();
   const defaults = new Map();
-  const extended = new Set(),
-    plugins = new Set();
+  const extended = new Set();
+  const plugins = new Set();
   for (const [file, buffer] of files) {
     const ext = file.match(/^__extended__\/([^/]+)\//);
     if (ext) extended.add(ext[1]);

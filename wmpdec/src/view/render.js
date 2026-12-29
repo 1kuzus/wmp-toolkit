@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Reworked 2026-12-13 from biggerstar/wedecode src/utils/decompile-wxml.ts,
-// originally based on qwerty472123/wxappUnpacker.
 'use strict';
 
 function node(tag, attrs = Object.create(null)) {

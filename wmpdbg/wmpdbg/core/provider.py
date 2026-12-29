@@ -9,13 +9,13 @@ class Provider(ABC):
         ...
 
     @abstractmethod
-    def send(self, context_key, cdp_json_str):
+    def send(self, cdp_json_str):
         ...
 
     @abstractmethod
     def stop(self):
         ...
 
-    def send_sequence(self, context_key, messages):
+    def send_sequence(self, messages):
         for message in messages:
-            self.send(context_key, message)
+            self.send(message)

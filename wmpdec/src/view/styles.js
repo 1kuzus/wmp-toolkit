@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+
 const path = require('node:path').posix;
 const { literal, expression, clean } = require('../static');
 
@@ -187,33 +187,19 @@ function decodeStyle(parts, name, warn, at) {
       if (!Array.isArray(item)) throw Error('Invalid stylesheet entry');
       if (item[0] === 0) {
         const val = item[1];
-        if (typeof val === 'string' && val.startsWith('+')) {
-          if (state.calcDepths.length && /[0-9%a-zA-Z)]/.test(lastNonSpaceChar(out))) {
-            trimTrailingSpaces(out);
-            const chunk = ' + ' + val.slice(1) + 'rpx';
-            out.push(chunk);
-            advanceCalcState(chunk, state);
-          } else {
-            const chunk = val + 'rpx';
-            out.push(chunk);
-            advanceCalcState(chunk, state);
-          }
-        } else if (typeof val === 'number' && val < 0) {
-          if (state.calcDepths.length && /[0-9%a-zA-Z)]/.test(lastNonSpaceChar(out))) {
-            trimTrailingSpaces(out);
-            const chunk = ' - ' + -val + 'rpx';
-            out.push(chunk);
-            advanceCalcState(chunk, state);
-          } else {
-            const chunk = String(val) + 'rpx';
-            out.push(chunk);
-            advanceCalcState(chunk, state);
-          }
+        const canSpaceOp = state.calcDepths.length && /[0-9%a-zA-Z)]/.test(lastNonSpaceChar(out));
+        let chunk;
+        if (canSpaceOp && typeof val === 'string' && val.startsWith('+')) {
+          trimTrailingSpaces(out);
+          chunk = ' + ' + val.slice(1) + 'rpx';
+        } else if (canSpaceOp && typeof val === 'number' && val < 0) {
+          trimTrailingSpaces(out);
+          chunk = ' - ' + -val + 'rpx';
         } else {
-          const chunk = String(val) + 'rpx';
-          out.push(chunk);
-          advanceCalcState(chunk, state);
+          chunk = String(val) + 'rpx';
         }
+        out.push(chunk);
+        advanceCalcState(chunk, state);
         continue;
       }
       if (item[0] === 1) continue; // runtime isolation suffix
@@ -313,4 +299,5 @@ function styles(code, put, warn) {
     }
   }
 }
+
 module.exports = styles;

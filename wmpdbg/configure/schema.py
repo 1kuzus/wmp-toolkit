@@ -1,4 +1,9 @@
-RADIUM_KEYS = ("LoadStartHookOffset", "SceneGateOffset", "SceneChain", "CDPFilterHookOffset")
+from wmpdbg.radium.offsets import (
+    TARGET_OSNAME,
+    missing_keys as missing,
+)
+
+__all__ = ["TARGET_OSNAME", "apply", "missing"]
 
 _OPTIONAL_RADIUM_KEYS = (
     "CBORToJSONOffset",
@@ -11,19 +16,6 @@ _OPTIONAL_RADIUM_KEYS = (
     "WebSocketURLKind",
     "DebugStringOffset",
 )
-
-TARGET_OSNAME = {"mac": "macos", "windows": "windows", "linux": "linux"}
-
-
-def _present(entry, key):
-    value = entry.get(key)
-    return not (value is None or value == "" or value == [])
-
-
-def missing(entry):
-    if not isinstance(entry, dict):
-        return list(RADIUM_KEYS)
-    return [k for k in RADIUM_KEYS if not _present(entry, k)]
 
 
 def apply(config, osname, build, offsets):

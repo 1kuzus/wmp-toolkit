@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('node:fs');
 const { parseArchive } = require('./archive');
 const { recoverServices } = require('./service');
@@ -8,6 +9,7 @@ const { publish, project } = require('./output');
 
 const compiledEntry =
   /^(?:app-config\.json|(?:.+\/)?(?:(?:page-frame|pageframe|app-wxss|webview\.app|view\.app|appservice\.app|common\.app|chunk_.*)\.(?:html|js)|[^/]+\.(?:appservice|webview)\.js|[^/]+\.(?:fpiib|fpcssb)))$/;
+
 function compiled(name, buf, unpacked, files) {
   if (
     compiledEntry.test(name) ||
@@ -46,4 +48,5 @@ function unpack(input, target, options = {}) {
     return { type, entries: count, modules, outputs: output.count, warnings };
   });
 }
+
 module.exports = { unpack, parseArchive };

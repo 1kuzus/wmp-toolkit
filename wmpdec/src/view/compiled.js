@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+
 const { clean, expression } = require('../static');
 const { register } = require('./modern');
 const { moduleBody } = require('./wxs');

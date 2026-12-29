@@ -2,42 +2,28 @@ import bisect
 import struct
 from array import array
 
-_ANCHOR_FILTER = b"SendToClientFilter"
-_ANCHOR_DROP_NON_DICT = b"drop non-dictionary DevTools message"
-_ANCHOR_FILTER_APPLET = b"devtools_message_filter_applet_webview.cc"
-_ANCHOR_FILTER_BASE = b"devtools_message_filter.cc"
-_ANCHOR_DEVTOOLS_WS = b"devtools_web_socket_server.cc"
-_ANCHOR_INDEX_CC = b"applet_index_container.cc"
-_ANCHOR_LOADSTART_NAME = b"OnLoadStart"
-_ANCHOR_OSR_CC = b"_osr.cc"
-_ANCHOR_9421 = b"9421"
-
-_LOADSTART_FALLBACK_ANCHORS = (
-    b"virtual void applet::AppletIndexContainer::OnLoadStart",
-    b"[Perf] AppletIndexContainer::OnLoadStart",
-    b"[perf] AppletIndexContainer::OnLoadStart",
-    b"AppletIndexContainer::OnLoadStart",
+from configure.common import (
+    ANCHOR_9421,
+    ANCHOR_DEVTOOLS_WS,
+    ANCHOR_DROP_NON_DICT,
+    ANCHOR_FILTER,
+    ANCHOR_FILTER_APPLET,
+    ANCHOR_FILTER_BASE,
+    ANCHOR_INDEX_CC,
+    ANCHOR_LOADSTART_NAME,
+    ANCHOR_OSR_CC,
+    EMPTY_JSON_IMM16,
+    LOADSTART_ANCHORS,
+    SCENE_CONST,
+    BinaryImage,
 )
 
 _MIN_FRAMEWORK_TEXT_SIZE = 0x100000
-_SCENE_CONST = 0x44D
 _FILTER_DROP_STATE = 6
 _FILTER_STATE_OFF = 8
-_EMPTY_JSON_OBJ_IMM16 = 0x7D7B  # "{}" little-endian
 
 
-def _find_offsets(data, needle):
-    hits, i = [], 0
-    while True:
-        i = data.find(needle, i)
-        if i < 0:
-            return hits
-        hits.append(i)
-        i += 1
-
-
-class _Image:
-    preset_entries = ()
+class _MachOImage(BinaryImage):
 
     def __init__(self, data):
         if data[:4] != b"\xcf\xfa\xed\xfe":
@@ -87,27 +73,8 @@ class _Image:
                 return vmaddr + (off - fileoff)
         return None
 
-    def in_text(self, va):
-        return self.text_va <= va < self.text_va + self.text_size
-
     def at(self, va):
         return self.code[(va - self.text_va) >> 2]
-
-    def cstring_start_va(self, needle):
-        out = []
-        for h in _find_offsets(self.data, needle):
-            start = self.data.rfind(b"\x00", 0, h) + 1
-            va = self.off_to_va(start)
-            if va is not None and va not in out:
-                out.append(va)
-        return out
-
-    def cstring_at(self, va):
-        off = self.va_to_off(va)
-        if off is None:
-            return b""
-        end = self.data.find(b"\x00", off)
-        return self.data[off:end if end >= 0 else off]
 
 
 def _is_prologue(w):
@@ -279,7 +246,7 @@ class _Scan:
                 page = (pc & ~0xFFF) + (imm << 12)
                 if page in anchor_pages:
                     adrp_sites.append((i, w & 0x1F, page))
-            if _is_cmp_w_imm(w, _SCENE_CONST):
+            if _is_cmp_w_imm(w, SCENE_CONST):
                 cmp_scene.append(i)
             if not has_exact_entries and _is_prologue(w) and i > 0 and _is_terminator(prev):
                 entry_set.add(base + i * 4)
@@ -372,14 +339,14 @@ def _funcs_referencing(scan, xr, vas):
 
 
 def _find_onloadstart(image, scan):
-    osr_cc = [va for va in image.cstring_start_va(_ANCHOR_INDEX_CC)
-              if _ANCHOR_OSR_CC in image.cstring_at(va)]
-    index_cc = [va for va in image.cstring_start_va(_ANCHOR_INDEX_CC)
-                if _ANCHOR_OSR_CC not in image.cstring_at(va)]
-    load_name = image.cstring_start_va(_ANCHOR_LOADSTART_NAME)
+    osr_cc = [va for va in image.cstring_start_va(ANCHOR_INDEX_CC)
+              if ANCHOR_OSR_CC in image.cstring_at(va)]
+    index_cc = [va for va in image.cstring_start_va(ANCHOR_INDEX_CC)
+                if ANCHOR_OSR_CC not in image.cstring_at(va)]
+    load_name = image.cstring_start_va(ANCHOR_LOADSTART_NAME)
 
     fallback_vas = {}
-    for needle in _LOADSTART_FALLBACK_ANCHORS:
+    for needle in LOADSTART_ANCHORS:
         fallback_vas[needle] = image.cstring_start_va(needle)
 
     all_targets = set(osr_cc) | set(index_cc) | set(load_name)
@@ -400,7 +367,7 @@ def _find_onloadstart(image, scan):
         if len(both) == 1:
             return both[0]
 
-    for needle in _LOADSTART_FALLBACK_ANCHORS:
+    for needle in LOADSTART_ANCHORS:
         vas = fallback_vas[needle]
         if not vas:
             continue
@@ -555,7 +522,10 @@ def _extract_libcxx_str_offsets(image, entry_i, end_i, scan_lo, scan_hi, base_re
         if str_off % 8 != 0:
             continue
         # Reject if base_reg was just overwritten by `and base_reg, x*, #-4` (ArenaStringPtr untag).
-        if any((_and_untag_ptr(code[p]) or (None, None))[0] == base_reg for p in range(max(entry_i, j - 4), j)):
+        if any(
+            (ut := _and_untag_ptr(code[p])) is not None and ut[0] == base_reg
+            for p in range(max(entry_i, j - 4), j)
+        ):
             continue
         size_off = str_off + 8
 
@@ -731,8 +701,8 @@ def _find_gate(image, scan, onload):
     entry_i = (scene_entry - base) >> 2
     end_i = (scan._next_entry(scene_entry) - base) >> 2
 
-    ws_vas = image.cstring_start_va(_ANCHOR_DEVTOOLS_WS)
-    vas_9421 = image.cstring_start_va(_ANCHOR_9421)
+    ws_vas = image.cstring_start_va(ANCHOR_DEVTOOLS_WS)
+    vas_9421 = image.cstring_start_va(ANCHOR_9421)
     xr = scan.xrefs(set(ws_vas) | set(vas_9421))
     ws_funcs = _funcs_referencing(scan, xr, ws_vas)
     ws_reach = sorted((dist[f], f) for f in ws_funcs if f in dist and dist[f] <= 4)
@@ -850,7 +820,7 @@ def _is_hardened_filter(image, scan, fn, cmp_va, site, drop_funcs):
     i0 = (cmp_va - base) >> 2
     i1 = min((scan._next_entry(fn) - base) >> 2, ((site - base) >> 2) + 40)
     for idx in range(i0, i1):
-        if _is_movz_imm16(code[idx], _EMPTY_JSON_OBJ_IMM16):
+        if _is_movz_imm16(code[idx], EMPTY_JSON_IMM16):
             return True
     return False
 
@@ -929,12 +899,11 @@ def _extract_cbor_from_cast_to_json(image, scan, base_filter_funcs):
             t = _bl_target(w, base + idx * 4)
             if t is not None and zeroed_x8 and image.in_text(t):
                 passes_x2 = any(
-                    (_is_mov_reg(code[k]) or (None, None))[0] == 2
-                    and (_is_mov_reg(code[k]) or (None, None))[1] in saved_x8
+                    (mv := _is_mov_reg(code[k])) is not None and mv[0] == 2 and mv[1] in saved_x8
                     for k in range(max(i0, idx - 4), idx)
                 )
                 loads_x1 = any(
-                    (_ldr_uimm(code[k]) or (None,))[0] == "X" and _ldr_uimm(code[k])[1] == 1
+                    (ld := _ldr_uimm(code[k])) is not None and ld[0] == "X" and ld[1] == 1
                     for k in range(i0, idx)
                 )
                 if passes_x2 and not loads_x1:
@@ -944,12 +913,12 @@ def _extract_cbor_from_cast_to_json(image, scan, base_filter_funcs):
 
 
 def _find_cdp_filter(image, scan, lookahead=8):
-    names = image.cstring_start_va(_ANCHOR_FILTER)
+    names = image.cstring_start_va(ANCHOR_FILTER)
     if not names:
         raise RuntimeError("anchor string not found: SendToClientFilter")
-    drop_vas = image.cstring_start_va(_ANCHOR_DROP_NON_DICT)
-    applet_vas = image.cstring_start_va(_ANCHOR_FILTER_APPLET)
-    base_vas = image.cstring_start_va(_ANCHOR_FILTER_BASE)
+    drop_vas = image.cstring_start_va(ANCHOR_DROP_NON_DICT)
+    applet_vas = image.cstring_start_va(ANCHOR_FILTER_APPLET)
+    base_vas = image.cstring_start_va(ANCHOR_FILTER_BASE)
 
     xr = scan.xrefs(set(names) | set(drop_vas) | set(applet_vas) | set(base_vas))
     drop_funcs = set(_funcs_referencing(scan, xr, drop_vas))
@@ -1022,15 +991,15 @@ def _find_cdp_filter(image, scan, lookahead=8):
 
 def extract_arm64_image(image):
     anchor_needles = (
-        _ANCHOR_INDEX_CC,
-        _ANCHOR_LOADSTART_NAME,
-        _ANCHOR_FILTER,
-        _ANCHOR_DROP_NON_DICT,
-        _ANCHOR_FILTER_APPLET,
-        _ANCHOR_FILTER_BASE,
-        _ANCHOR_DEVTOOLS_WS,
-        _ANCHOR_9421,
-    ) + _LOADSTART_FALLBACK_ANCHORS
+        ANCHOR_INDEX_CC,
+        ANCHOR_LOADSTART_NAME,
+        ANCHOR_FILTER,
+        ANCHOR_DROP_NON_DICT,
+        ANCHOR_FILTER_APPLET,
+        ANCHOR_FILTER_BASE,
+        ANCHOR_DEVTOOLS_WS,
+        ANCHOR_9421,
+    ) + LOADSTART_ANCHORS
 
     anchor_vas = []
     for needle in anchor_needles:
@@ -1047,5 +1016,8 @@ def extract_arm64_image(image):
     return result
 
 
-def extract_arm64(binary):
-    return extract_arm64_image(_Image(binary.read_bytes()))
+def extract_macho(binary):
+    return extract_arm64_image(_MachOImage(binary.read_bytes()))
+
+
+extract_arm64 = extract_macho

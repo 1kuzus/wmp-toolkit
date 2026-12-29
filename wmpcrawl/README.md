@@ -19,10 +19,10 @@
 
    | 设备 ABI      | 下载文件                                 |
    | ------------- | ---------------------------------------- |
-   | `arm64-v8a`   | `frida-server-16.7.19-android-arm64.xz`  |
-   | `armeabi-v7a` | `frida-server-16.7.19-android-arm.xz`    |
-   | `x86_64`      | `frida-server-16.7.19-android-x86_64.xz` |
-   | `x86`         | `frida-server-16.7.19-android-x86.xz`    |
+   | `arm64-v8a`   | [`frida-server-16.7.19-android-arm64.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-arm64.xz) |
+   | `armeabi-v7a` | [`frida-server-16.7.19-android-arm.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-arm.xz) |
+   | `x86_64`      | [`frida-server-16.7.19-android-x86_64.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-x86_64.xz) |
+   | `x86`         | [`frida-server-16.7.19-android-x86.xz`](https://github.com/frida/frida/releases/download/16.7.19/frida-server-16.7.19-android-x86.xz) |
 
 5. 解压下载的 `.xz` 文件（以 `arm64-v8a` 为例），推送到设备并以 root 权限启动：
 
@@ -46,7 +46,7 @@
 7. 启动服务：
 
    ```bash
-    ./.venv/bin/python server.py
+   python server.py
    ```
 
    此时本地会在 `http://localhost:5100` 启动一个 HTTP 服务。
@@ -124,6 +124,10 @@ GET /batchappinfo?appid=<id1>[,<id2>,...]
 http://localhost:5100/batchappinfo?appid=wx1...,wx2...
 ```
 
+- 批次内含非法 `appid` 时，整批 CGI 返回 `cgiErrCode=-10001`。
+- 响应顺序由服务端决定，与请求顺序可能不一致。
+- 单批请求建议不超过 100 个。
+
 ### `GET /pkg`
 
 获取小程序源代码包的 CDN 下载地址，支持批量查询。
@@ -156,6 +160,11 @@ GET /pkg?appid=<id1>[,<id2>,...][&package_type=0][&module=<name>][&encrypt=0][&v
 | `23`           | 必填     | `wxapkg`   | 去多插件单模块                                        |
 | `28`           | 省略     | `protobuf` | 插件调用元数据                                        |
 | `999`          | 省略     | `wxapkg`   | 未编译源码包（`.wxml`/`.wxss`/`.js`/`.json`，较少见） |
+
+- 批次内含非法 `appid` 时，整批 CGI 返回 `cgiErrCode=-10002`。
+- 对未发布插件的 `appid` 传 `package_type=6` 时，整批 CGI 返回 `cgiErrCode=-217`。
+- 对 `8`/`15`/`22`/`28` 传 `module=__APP__` 时 CGI 虽返回 `md5`，但 CDN 返回 HTTP 404。
+- `appinfo` 中的 `16`/`17`/`24`/`25` 为 `0`/`4`/`22`/`23` 的 v1 加密版，直接传作 `package_type` 返回空 `md5`，需传对应基础类型并配合 `encrypt=1` 获取。
 
 示例：
 

@@ -1,10 +1,13 @@
 'use strict';
+
+const { isDeepStrictEqual } = require('node:util');
 const { scopeOf, scoped } = require('./plugins');
 const { mapped } = require('./service');
+
 const endHtml = (s) => s.replace(/\.html$/, '');
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
-const { isDeepStrictEqual } = require('node:util');
 const readJSON = (buf) => JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
+
 // Component maps often span the physical file, the route's window and the
 // component registry. A list is a single value (especially app.pages).
 function merge(low, high) {
@@ -13,6 +16,7 @@ function merge(low, high) {
   for (const [key, value] of Object.entries(high)) result[key] = merge(low[key], value);
   return result;
 }
+
 function same(a, b) {
   if (!object(a) || !object(b)) return isDeepStrictEqual(a, b);
   return (
@@ -20,6 +24,7 @@ function same(a, b) {
     Object.keys(a).every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
   );
 }
+
 function readManifests(files, warn) {
   function read(name) {
     if (!files.has(name)) return;
@@ -35,6 +40,7 @@ function readManifests(files, warn) {
 function mapValues(map, convert) {
   return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, convert(v)]));
 }
+
 function pluginPages(file, pages) {
   const root = scopeOf(file);
   if (!root.includes('__plugin__/')) return pages;
@@ -76,6 +82,7 @@ function appRoutes(app, route) {
     else delete app.plugins;
   }
 }
+
 function prepare(files, { config, app }, configs, layout, emit, warn) {
   const hasAppService = [...files.keys()].some((k) =>
     /(?:^|\/)(?:app-service|appservice\.app|page-frame)\.(?:js|html)$/.test(k)
@@ -162,4 +169,5 @@ function prepare(files, { config, app }, configs, layout, emit, warn) {
   }
   return isGame ? 'game' : config ? 'app' : 'partial';
 }
+
 module.exports = { readManifests, prepare };

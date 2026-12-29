@@ -1,4 +1,5 @@
 'use strict';
+
 const { tokenizer } = require('acorn');
 const { js_beautify } = require('./vendor/beautify');
 
@@ -41,4 +42,5 @@ function format(name, value, mode, cache) {
     return value;
   }
 }
+
 module.exports = { format };

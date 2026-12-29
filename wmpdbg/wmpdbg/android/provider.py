@@ -92,21 +92,15 @@ class AndroidInspectorProvider(Provider):
 
     def _kill_stale_appbrands(self):
         for pid, name in self._list_appbrand_pids():
-            try:
-                _adb("shell", f"su -c 'kill -9 {pid}'")
-                log.info("killed stale %s pid=%s", name, pid)
-            except Exception:
-                pass
+            _adb("shell", f"su -c 'kill -9 {pid}'")
+            log.info("killed stale %s pid=%s", name, pid)
         time.sleep(0.5)
 
     @staticmethod
     def _list_appbrand_pids():
-        try:
-            out = _adb("shell", "ps -A -o PID,NAME")
-        except Exception:
-            return []
+        out = _adb("shell", "ps -A -o PID,NAME")
         pids = []
-        for line in (out or "").splitlines():
+        for line in out.splitlines():
             parts = line.split()
             if len(parts) >= 2 and ":appbrand" in parts[-1] and parts[0].isdigit():
                 pids.append((parts[0], parts[-1]))
@@ -184,10 +178,7 @@ class AndroidInspectorProvider(Provider):
     )
 
     def _foreground_appbrand(self):
-        try:
-            out = _adb("shell", "dumpsys activity activities")
-        except Exception:
-            return None
+        out = _adb("shell", "dumpsys activity activities")
         return self._parse_foreground_appbrand(out)
 
     @classmethod
@@ -326,7 +317,6 @@ class AndroidInspectorProvider(Provider):
                     )
                     continue
 
-                self._rpc(script, "renotify", idx, timeout=5.0)
                 contexts = self._probe_contexts(pid, idx, wait_for_subctx=(sub_cnt > 0), timeout=3.0)
                 if not contexts:
                     attempts[(pid, idx)] = (count + 1, time.time() + 1.5)
@@ -345,7 +335,6 @@ class AndroidInspectorProvider(Provider):
                     alive = pid in self._sessions
                 if alive:
                     self._rpc(script, "start", idx, timeout=5.0)
-                    self._rpc(script, "renotify", idx, timeout=3.0)
                     refreshed = self._probe_contexts(pid, idx, wait_for_subctx=False, timeout=2.0) or contexts
                     return self._finalize_selection(pid, idx, ident, script, refreshed)
                 fallback_ready = None
@@ -378,7 +367,7 @@ class AndroidInspectorProvider(Provider):
         contexts = []
         done = threading.Event()
 
-        def tap(p, ctx, msg):
+        def tap(p, msg):
             if p != pid:
                 return
             try:
@@ -409,7 +398,6 @@ class AndroidInspectorProvider(Provider):
             elif wait_for_subctx:
                 deadline = time.time() + 1.8
                 while not self._stop.is_set() and time.time() < deadline:
-                    self._rpc(script, "renotify", idx, timeout=2.0)
                     time.sleep(0.3)
                     if self._has_subcontext(contexts):
                         time.sleep(0.15)
@@ -428,12 +416,12 @@ class AndroidInspectorProvider(Provider):
         if not isinstance(payload, dict):
             return
         if payload.get("__cdp"):
-            ctx, msg = str(payload.get("ctx", 0)), payload.get("msg", "")
+            msg = payload.get("msg", "")
             tap = self._probe_tap
             if tap is not None:
-                tap(pid, ctx, msg)
+                tap(pid, msg)
             elif pid == self._chosen_pid and self._cdp_out:
-                self._cdp_out(ctx, msg)
+                self._cdp_out(msg)
 
     def _rpc(self, script, method, *args, timeout=5.0):
         result = {}
@@ -451,10 +439,10 @@ class AndroidInspectorProvider(Provider):
             result["timeout"] = True
         return result
 
-    def send(self, context_key, cdp_json_str):
+    def send(self, cdp_json_str):
         self._send_all([cdp_json_str])
 
-    def send_sequence(self, context_key, messages):
+    def send_sequence(self, messages):
         self._send_all(messages)
 
     def _flush_contexts(self):
@@ -464,7 +452,6 @@ class AndroidInspectorProvider(Provider):
 
         def run():
             try:
-                script.exports_sync.renotify(idx)
                 script.exports_sync.send(idx, json.dumps({"id": 990098, "method": "Runtime.disable"}))
                 script.exports_sync.send(idx, json.dumps({"id": 990099, "method": "Runtime.enable"}))
             except Exception:

@@ -1,14 +1,18 @@
 'use strict';
+
 const acorn = require('acorn');
 const { canonical } = require('./archive');
 const { scopeOf, scoped } = require('./plugins');
 const { literal } = require('./static');
+
 const options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true };
+
 function logical(name, plugin) {
   let path = name.replace(/^plugin(?:-private)?:\/\//, '__plugin__/').replace(/^\//, '');
   if (plugin && !path.startsWith('__plugin__/')) path = '__plugin__/' + plugin + '/' + path;
   return path;
 }
+
 function mapped(name, plugin) {
   return canonical(logical(name, plugin));
 }
@@ -19,37 +23,37 @@ function mapped(name, plugin) {
 function scan(source, file, onModule, onConfig, warn) {
   const input = acorn.tokenizer(source, options);
   const defaultPlugin = file.match(/^__plugin__\/([^/]+)\//)?.[1];
-  let depth = 0,
-    module = null,
-    pending = null,
-    config = null,
-    last = '';
+  let depth = 0;
+  let currentModule = null;
+  let pending = null;
+  let config = null;
+  let last = '';
   const scopes = [];
   const current = () => scopes.at(-1)?.id || defaultPlugin;
   try {
     for (;;) {
-      const tok = input.getToken(),
-        label = tok.type.label;
+      const tok = input.getToken();
+      const label = tok.type.label;
       if (label === 'eof') break;
       if (label === '{' || label === '${') {
         depth++;
         if (pending && pending.stage === 'body') {
           if (pending.plugin) scopes.push({ depth, id: pending.id });
-          else module = { name: pending.id, depth, from: tok.end };
+          else currentModule = { name: pending.id, depth, from: tok.end };
           pending = null;
         }
       } else if (label === '}') {
-        if (module && module.depth === depth) {
+        if (currentModule && currentModule.depth === depth) {
           const body = source
-            .slice(module.from, tok.start)
+            .slice(currentModule.from, tok.start)
             .replace(/^ ?\t{3}"use strict";\t{3}(?:\r?\n|$)/, '')
             .trim();
-          onModule(module.name, body ? body + '\n' : '', current());
-          module = null;
+          onModule(currentModule.name, body ? body + '\n' : '', current());
+          currentModule = null;
         }
         if (scopes.at(-1)?.depth === depth) scopes.pop();
         depth--;
-      } else if (!module) {
+      } else if (!currentModule) {
         if (pending) {
           const p = pending;
           switch (p.stage) {
@@ -132,7 +136,7 @@ function scan(source, file, onModule, onConfig, warn) {
       }
       last = label;
     }
-    if (module || depth !== 0) {
+    if (currentModule || depth !== 0) {
       warn('Unbalanced script in ' + file);
       return false;
     }
@@ -146,10 +150,10 @@ const bundle =
   /(?:^|\/)(?:app-?service|game|subContext|workers?|appservice\.app|common\.app|plugin(?:-service)?|[^/]+\.appservice)\.js$/i;
 
 function recoverServices(files, emit, warn) {
-  const covered = [],
-    configs = [],
-    unpacked = new Set(),
-    seen = new Map();
+  const covered = [];
+  const configs = [];
+  const unpacked = new Set();
+  const seen = new Map();
   let modules = 0;
   const scripts = [...files].filter(([name, b]) => {
     if (!name.endsWith('.js')) return false;
@@ -201,4 +205,5 @@ function recoverServices(files, emit, warn) {
   }
   return { configs, modules, unpacked };
 }
+
 module.exports = { recoverServices, scan, mapped };

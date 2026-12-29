@@ -1,17 +1,46 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted 2026-12-13 from biggerstar/wedecode src/utils/get-z.ts,
-// commit 13d08f86be07b56fcc2cef1d3333b9d806c038c6.
-// Preserve shared op arrays, group equal-precedence operands, bound expansion.
 'use strict';
+
+const PRIOR_LIST = {
+  '?:': 4,
+  '&&': 6,
+  '||': 5,
+  '+': 13,
+  '*': 14,
+  '/': 14,
+  '%': 14,
+  '|': 7,
+  '^': 8,
+  '&': 9,
+  '!': 16,
+  '~': 16,
+  '===': 10,
+  '==': 10,
+  '!=': 10,
+  '!==': 10,
+  '>=': 11,
+  '<=': 11,
+  '>': 11,
+  '<': 11,
+  '<<': 12,
+  '>>': 12,
+};
+
+function getPrior(op, len) {
+  if (op === '-') return len === 3 ? 13 : 16;
+  return Object.hasOwn(PRIOR_LIST, op) ? PRIOR_LIST[op] : 0;
+}
+
+function wrapMustache(value) {
+  if (value.startsWith('{') && value.endsWith('}')) return '{{(' + value + ')}}';
+  if (value.startsWith('{') || value.endsWith('}')) return '{{ ' + value + ' }}';
+  return '{{' + value + '}}';
+}
 
 function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
   if (--budget.steps < 0) throw Error('Expression expansion limit');
-  if (typeof ops == 'undefined') return '';
+  if (typeof ops === 'undefined') return '';
   function scope(value) {
-    if (withScope) return value;
-    if (value.startsWith('{') && value.endsWith('}')) return '{{(' + value + ')}}';
-    if (value.startsWith('{') || value.endsWith('}')) return '{{ ' + value + ' }}';
-    return '{{' + value + '}}';
+    return withScope ? value : wrapMustache(value);
   }
   function enBrace(value, type = '{') {
     if (
@@ -47,13 +76,13 @@ function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
       return 'null';
     } else if (obj instanceof RegExp) {
       return obj.toString();
-    } else if (obj instanceof Array) {
+    } else if (Array.isArray(obj)) {
       for (let i = 0; i < obj.length; i++) ans += ',' + jsoToWxOn(obj[i]);
       return enBrace(ans.slice(1), '[');
-    } else if (typeof obj == 'object') {
+    } else if (typeof obj === 'object') {
       for (let k in obj) ans += ',' + k + ':' + jsoToWxOn(obj[k]);
       return enBrace(ans.slice(1), '{');
-    } else if (typeof obj == 'string') {
+    } else if (typeof obj === 'string') {
       return "'" + JSON.stringify(obj).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'") + "'";
     } else return JSON.stringify(obj);
   }
@@ -62,59 +91,33 @@ function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
     switch (op) {
       case 3:
         return ops[1];
-      case 1:
+      case 1: {
         const val = jsoToWxOn(ops[1]);
         return scope(val);
-      case 11:
+      }
+      case 11: {
         let ans = '';
         for (const perOp of ops.slice(1)) {
           ans += restoreNext(perOp);
           if (ans.length > 1024 * 1024) throw Error('Expression length limit');
         }
         return ans;
+      }
     }
   } else {
     let ans = '';
     switch (op[0]) {
       case 2: {
-        let getPrior = function (op2, len) {
-            const priorList = {
-              '?:': 4,
-              '&&': 6,
-              '||': 5,
-              '+': 13,
-              '*': 14,
-              '/': 14,
-              '%': 14,
-              '|': 7,
-              '^': 8,
-              '&': 9,
-              '!': 16,
-              '~': 16,
-              '===': 10,
-              '==': 10,
-              '!=': 10,
-              '!==': 10,
-              '>=': 11,
-              '<=': 11,
-              '>': 11,
-              '<': 11,
-              '<<': 12,
-              '>>': 12,
-              '-': len === 3 ? 13 : 16,
-            };
-            return Object.hasOwn(priorList, op2) ? priorList[op2] : 0;
-          },
-          getOp = function (i) {
-            let ret = restoreNext(ops[i], true);
-            if (ops[i] instanceof Object && typeof ops[i][0] == 'object' && ops[i][0][0] === 2) {
-              const outer = getPrior(op[1], ops.length);
-              const inner = getPrior(ops[i][0][1], ops[i].length);
-              if (outer > inner || (outer === inner && (i === 2 || op[1] === '?:')))
-                ret = enBrace(ret, '(');
-            }
-            return ret;
-          };
+        const getOp = function (i) {
+          let ret = restoreNext(ops[i], true);
+          if (ops[i] instanceof Object && typeof ops[i][0] === 'object' && ops[i][0][0] === 2) {
+            const outer = getPrior(op[1], ops.length);
+            const inner = getPrior(ops[i][0][1], ops[i].length);
+            if (outer > inner || (outer === inner && (i === 2 || op[1] === '?:')))
+              ret = enBrace(ret, '(');
+          }
+          return ret;
+        };
         switch (op[1]) {
           case '?:':
             ans = getOp(1) + '?' + getOp(2) + ':' + getOp(3);
@@ -128,6 +131,7 @@ function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
               ans = op[1] + getOp(1);
               break;
             }
+            // fall through
           default:
             ans = getOp(1) + op[1] + getOp(2);
         }
@@ -192,9 +196,9 @@ function restoreSingle(ops, withScope = false, budget = { steps: 32000 }) {
         };
         let a = restoreNext(ops[1], true);
         let b = restoreNext(ops[2], true);
-        let xa = type(a),
-          xb = type(b);
-        if (xa == 2 || xb == 2) throw Error('Unknown object merge');
+        let xa = type(a);
+        let xb = type(b);
+        if (xa === 2 || xb === 2) throw Error('Unknown object merge');
         else {
           if (!xa) a = a.slice(1, -1).trim();
           if (!xb) b = b.slice(1, -1).trim();
@@ -227,11 +231,5 @@ module.exports = function binding(ops) {
   if (ops[0]?.[0] !== 10) return restoreSingle(ops);
   const value = restoreSingle(ops[1], true);
   const operand = value.endsWith('}') || ops[1]?.[0]?.[0] === 2 ? '(' + value + ')' : value;
-  const wrapped =
-    value.startsWith('{') && value.endsWith('}')
-      ? '{{(' + value + ')}}'
-      : value.startsWith('{') || value.endsWith('}')
-      ? '{{ ' + value + ' }}'
-      : '{{' + value + '}}';
-  return { value: wrapped, data: '{{...' + operand + '}}' };
+  return { value: wrapMustache(value), data: '{{...' + operand + '}}' };
 };

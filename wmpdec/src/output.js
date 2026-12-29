@@ -1,8 +1,12 @@
 'use strict';
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { canonical } = require('./archive');
 const { format } = require('./format');
+
+const UNSAFE_MODULE_PATH = process.platform === 'win32' ? /[\x00-\x1f<>:"|?*]/ : /[\x00-\x1f:]/;
+const ENCODE_MODULE_PATH = process.platform === 'win32' ? /[%\x00-\x1f<>:"|?*]/g : /[%\x00-\x1f:]/g;
 
 function publish(target, build) {
   target = path.resolve(target);
@@ -28,10 +32,11 @@ function project(stage, mode, warn) {
   const cache = new Map();
   function emit(id, content, kind) {
     let name = id;
-    const unsafe = process.platform === 'win32' ? /[\x00-\x1f<>:"|?*]/ : /[\x00-\x1f:]/;
-    const encode = process.platform === 'win32' ? /[%\x00-\x1f<>:"|?*]/g : /[%\x00-\x1f:]/g;
-    if (kind === 'module' && unsafe.test(id)) {
-      name = id.replace(encode, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+    if (kind === 'module' && UNSAFE_MODULE_PATH.test(id)) {
+      name = id.replace(
+        ENCODE_MODULE_PATH,
+        (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
+      );
       warn('Encoded module path: ' + name);
     }
     try {
@@ -52,4 +57,5 @@ function project(stage, mode, warn) {
   }
   return { emit, get count() { return outputs; } };
 }
+
 module.exports = { publish, project };

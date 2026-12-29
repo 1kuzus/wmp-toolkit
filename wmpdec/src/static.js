@@ -1,6 +1,8 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+
+const path = require('node:path').posix;
 const acorn = require('acorn');
+
 const options = { ecmaVersion: 'latest', allowReturnOutsideFunction: true };
 const parse = (source) => acorn.parse(source, options);
 
@@ -77,4 +79,9 @@ function clean(name) {
   return path;
 }
 
-module.exports = { literal, parse, expression, walk, clean };
+function relativePath(fromFile, dep) {
+  const rel = path.relative(path.dirname(fromFile), clean(dep));
+  return rel.startsWith('.') ? rel : './' + rel;
+}
+
+module.exports = { literal, parse, expression, walk, clean, relativePath };

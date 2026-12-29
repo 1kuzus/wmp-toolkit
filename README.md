@@ -29,6 +29,7 @@
 爬取小程序全量源码包（主包 + 分包 + 插件）下载地址；也支持按需爬取不同包类型、爬取小程序历史版本（详见 [wmpcrawl](wmpcrawl/README.md#get-pkg)）。
 
 ![](images/wmpcrawl-pkg-1.png)
+
 ![](images/wmpcrawl-pkg-2.png)
 
 ## wmpdec (WeChat Mini Program Decompiler)
@@ -36,9 +37,10 @@
 `wmpdec` 是一个小程序反编译工具，用于从 `.wxapkg` 包中还原出小程序项目代码。
 
 ![](images/wmpdec-speed.svg)
+
 ![](images/wmpdec-quality.svg)
 
-- **反编译效率与内存开销优化**：基于 Acorn 词法流式扫描与语法树分析提取业务 JS，避免在反编译大型小程序包（如 50MB 以上）时静态方案将全量 `app-service.js` 加载到内存导致内存开销过大，同时避免动态方案因为缺失微信运行时环境与基础库接口、或顶层脚本触发运行时异常导致异常退出。
+- **反编译效率与内存开销优化**：基于 Acorn 词法流式扫描与语法树分析提取业务 JS，避免在反编译大型小程序包（如 50 MB 以上）时静态方案将全量 `app-service.js` 加载到内存导致内存开销过大，同时避免动态方案因为缺失微信运行时环境与基础库接口、或顶层脚本触发运行时异常导致异常退出。
 - **支持 Glass-easel / Skyline 模板反编译为 WXML**：支持新式 Glass-easel / Skyline 的 `batchAddCompiledTemplate` 模板静态反编译。
 - **优化了经典 WCC WXML 模板反编译、WXS 脚本提取、动态注入配置还原能力**。
 

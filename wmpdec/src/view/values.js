@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
 // A binding is a compiler role, a WXML local or an unevaluated expression
@@ -6,6 +5,7 @@
 const key = (n) => n?.value ?? n?.name;
 const field = (n) => (n?.computed ? n.property?.value : n?.property?.name);
 const isFn = (n) => ['ArrowFunctionExpression', 'FunctionExpression'].includes(n?.type);
+
 function scope(parent, fn, params) {
   const env = Object.create(parent);
   fn.params.forEach((p, i) => {
@@ -16,10 +16,12 @@ function scope(parent, fn, params) {
   });
   return env;
 }
+
 function declare(env, name, node) {
   if (!name) throw Error('Unsupported declaration');
   env[name] = { node, env };
 }
+
 function assign(env, name, node, stop) {
   if (!name) throw Error('Unsupported assignment');
   for (let cur = env; cur && cur !== stop; cur = Object.getPrototypeOf(cur)) {
@@ -30,6 +32,7 @@ function assign(env, name, node, stop) {
   }
   env[name] = { node, env };
 }
+
 function resolve(n, env, depth = 0) {
   if (depth > 64) throw Error('Cyclic binding');
   if (n?.type === 'Identifier') {
@@ -44,6 +47,7 @@ function resolve(n, env, depth = 0) {
   return { node: n, env };
 }
 const role = (n, env) => resolve(n, env).role;
+
 function creation(n, env) {
   if (n?.type === 'LogicalExpression' && n.operator === '||') return creation(n.left, env);
   return role(n, env) === 'create';
@@ -60,6 +64,7 @@ const quote = (s) =>
   "'";
 const ident = (s) => /^[$_a-zA-Z\u0080-\uffff][$\w\u0080-\uffff]*$/.test(s);
 const wrap = (str, needed) => (needed ? '(' + str + ')' : str);
+
 function arrayElements(elements, sub) {
   const parts = elements.map((a) => (a ? sub(a) : ''));
   return parts.join(', ') + (elements.length && elements.at(-1) === null ? ',' : '');
@@ -163,9 +168,11 @@ function expr(n, env, parens = false, depth = 0) {
   }
   throw Error('Unsupported data ' + n.type);
 }
+
 function brace(body) {
   return body.startsWith('{') || body.endsWith('}') ? '{ ' + body + ' }' : '{' + body + '}';
 }
+
 function spread(n, env) {
   if (n.type === 'CallExpression' && n.callee.object?.name === 'Object' && field(n.callee) === 'assign')
     return n.arguments
@@ -175,12 +182,15 @@ function spread(n, env) {
   if (n.type === 'ObjectExpression') return expr(n, env).slice(1, -1).trim();
   return '...' + expr(n, env, true);
 }
+
 function interpolation(value) {
   return '{{' + (value.startsWith('{') || value.endsWith('}') ? ' ' + value + ' ' : value) + '}}';
 }
+
 function isStringCall(n, env) {
   return n?.type === 'CallExpression' && role(n.callee, env) === 'string' && n.arguments.length === 1;
 }
+
 function isTemplateConcat(n, env) {
   if (n?.type !== 'BinaryExpression' || n.operator !== '+') return false;
   let hasHelper = false;
@@ -197,11 +207,13 @@ function isTemplateConcat(n, env) {
   }
   return valid(n) && hasHelper;
 }
+
 function renderConcat(n, env) {
   if (n.type === 'Literal' && typeof n.value === 'string') return escape(n.value);
   if (isStringCall(n, env)) return interpolation(expr(n.arguments[0], env));
   return renderConcat(n.left, env) + renderConcat(n.right, env);
 }
+
 function value(n, env) {
   if (!n) throw Error('Missing value');
   if (n.type === 'Literal' && typeof n.value === 'string') return escape(n.value);
@@ -210,6 +222,7 @@ function value(n, env) {
   if (isTemplateConcat(target.node, target.env)) return renderConcat(target.node, target.env);
   return interpolation(expr(n, env));
 }
+
 module.exports = {
   key,
   field,

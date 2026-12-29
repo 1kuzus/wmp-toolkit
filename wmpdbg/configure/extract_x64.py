@@ -3,24 +3,23 @@ import struct
 import capstone
 from capstone import x86 as _x86
 
-_LOADSTART_ANCHORS = (
-    b"virtual void applet::AppletIndexContainer::OnLoadStart",
-    b"[Perf] AppletIndexContainer::OnLoadStart",
-    b"[perf] AppletIndexContainer::OnLoadStart",
-    b"AppletIndexContainer::OnLoadStart",
+from configure.common import (
+    ANCHOR_9421,
+    ANCHOR_CAST_TO_JSON,
+    ANCHOR_DEVTOOLS_WS,
+    ANCHOR_DROP_NON_DICT,
+    ANCHOR_FILTER,
+    ANCHOR_FILTER_APPLET,
+    ANCHOR_FILTER_BASE,
+    ANCHOR_INDEX_CC,
+    ANCHOR_LOADSTART_NAME,
+    ANCHOR_OSR_CC,
+    EMPTY_JSON_IMM16,
+    LOADSTART_ANCHORS,
+    SCENE_CONST,
+    BinaryImage,
+    find_offsets,
 )
-_ANCHOR_INDEX_CC = b"applet_index_container.cc"
-_ANCHOR_LOADSTART_NAME = b"OnLoadStart"
-_ANCHOR_OSR_CC = b"_osr.cc"
-_ANCHOR_FILTER = b"SendToClientFilter"
-_ANCHOR_DROP_NON_DICT = b"drop non-dictionary DevTools message"
-_ANCHOR_FILTER_APPLET = b"devtools_message_filter_applet_webview.cc"
-_ANCHOR_FILTER_BASE = b"devtools_message_filter.cc"
-_ANCHOR_CAST_TO_JSON = b"CastToJson"
-_ANCHOR_DEVTOOLS_CC = b"devtools_web_socket_server.cc"
-_ASCII_9421 = b"9421"
-_SCENE_CONST = 0x44D
-_EMPTY_JSON_IMM16 = 0x7D7B
 
 _CS = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
 _CS.detail = True
@@ -52,14 +51,18 @@ _ABI_SPEC = {
 }
 
 
-def find_offsets(data, needle):
-    hits, i = [], 0
-    while True:
-        i = data.find(needle, i)
-        if i < 0:
-            return hits
-        hits.append(i)
-        i += 1
+class X64BinaryImage(BinaryImage):
+    def span(self, rva, limit=0x80):
+        fn = self.containing_fn(rva)
+        if fn and fn[0] == rva:
+            return fn
+        end = leaf_end_to_int3(self, rva, limit=limit)
+        if fn:
+            end = min(end, fn[1])
+        return rva, end
+
+    def span_full(self, rva):
+        return self.span(rva, limit=0x100)
 
 
 def _reg_idx(insn, reg):
@@ -354,7 +357,7 @@ def _trace_x64(image, begin, end, abi, follow_thunks=False, keep_volatile=False,
         elif iid in (_x86.X86_INS_CMP, _x86.X86_INS_TEST) and len(ops) == 2 and ops[1].type == _x86.X86_OP_IMM:
             imm = ops[1].imm
             op0 = ops[0]
-            if iid == _x86.X86_INS_CMP and imm == _SCENE_CONST:
+            if iid == _x86.X86_INS_CMP and imm == SCENE_CONST:
                 ch = None
                 if op0.type == _x86.X86_OP_REG:
                     r = _reg_idx(insn, op0.reg)
@@ -415,8 +418,8 @@ def _trace_x64(image, begin, end, abi, follow_thunks=False, keep_volatile=False,
 
 
 def _find_onloadstart(image, xrefs, va_map):
-    osr_vas = [v for v in va_map["index_cc"] if _ANCHOR_OSR_CC in image.cstring_at(v)]
-    idx_vas = [v for v in va_map["index_cc"] if _ANCHOR_OSR_CC not in image.cstring_at(v)]
+    osr_vas = [v for v in va_map["index_cc"] if ANCHOR_OSR_CC in image.cstring_at(v)]
+    idx_vas = [v for v in va_map["index_cc"] if ANCHOR_OSR_CC not in image.cstring_at(v)]
     osr_fns = {fn[0] for v in osr_vas for s in xrefs.get(v, []) if (fn := image.containing_fn(s))}
 
     for key in ("load_0", "load_1", "load_2", "load_3"):
@@ -451,7 +454,7 @@ def _find_ws_start(image, onload, ws_cc_sites):
         if len(hit) == 1:
             return hit[0], ws_fns[hit[0]]
         if len(hit) > 1:
-            tagged = [e for e in hit if _fn_has_bytes(image, e, _ASCII_9421)]
+            tagged = [e for e in hit if _fn_has_bytes(image, e, ANCHOR_9421)]
             if len(tagged) == 1:
                 return tagged[0], ws_fns[tagged[0]]
             # Prefer direct callee at depth 1 if present
@@ -460,7 +463,7 @@ def _find_ws_start(image, onload, ws_cc_sites):
                 return direct[0], ws_fns[direct[0]]
 
     reach = _reachable_entries(image, onload, 3)
-    hit = [e for e in sorted(reach) if e != onload and _fn_has_bytes(image, e, _ASCII_9421)]
+    hit = [e for e in sorted(reach) if e != onload and _fn_has_bytes(image, e, ANCHOR_9421)]
     if len(hit) == 1:
         return hit[0], []
     return None, []
@@ -513,7 +516,7 @@ def _find_gate(image, abi, onload, xrefs, va_map):
     if ws_start is not None:
         wb, we = image.span(ws_start)
         sites_9421 = [s for v in va_map["ascii_9421"] for s in xrefs.get(v, []) if wb <= s < we]
-        has_9421 = bool(sites_9421) or _fn_has_bytes(image, ws_start, _ASCII_9421)
+        has_9421 = bool(sites_9421) or _fn_has_bytes(image, ws_start, ANCHOR_9421)
 
     ob, oe = image.span(onload)
     onload_tr = _trace_x64(image, ob, oe, abi, max_insns=600)
@@ -595,7 +598,7 @@ def _find_gate(image, abi, onload, xrefs, va_map):
     raise RuntimeError("no arg0-rooted cmp #1101 reachable from OnLoadStart / reconnect")
 
 
-def _match_filter_fn(image, abi, fn_begin, fn_end):
+def _match_filter_fn(image, fn_begin, fn_end):
     """Verify SendToClientFilter entry (`call JsonParse; ... cmp dword [reg+8], 6`) and return JsonParse callee."""
     insns = disasm(image, fn_begin, min(fn_end, fn_begin + 0x120))
     mask = image.addr_mask
@@ -646,7 +649,7 @@ def _find_cdp_filter(image, abi, xrefs, va_map):
 
     matched = {}
     for fb, fe in sorted(filt_fns.items()):
-        callee = _match_filter_fn(image, abi, fb, fe)
+        callee = _match_filter_fn(image, fb, fe)
         if callee is not None:
             matched[fb] = (fe, callee)
 
@@ -662,7 +665,7 @@ def _find_cdp_filter(image, abi, xrefs, va_map):
     if not hardened:
         for fb, (fe, _callee) in matched.items():
             for insn in disasm(image, fb, min(fe, fb + 0x200)):
-                if any(op.type == _x86.X86_OP_IMM and op.imm == _EMPTY_JSON_IMM16 for op in insn.operands):
+                if any(op.type == _x86.X86_OP_IMM and op.imm == EMPTY_JSON_IMM16 for op in insn.operands):
                     hardened = True
                     break
 
@@ -691,19 +694,19 @@ def _find_cdp_filter(image, abi, xrefs, va_map):
 
 def extract_x64(image, abi):
     va_map = {
-        "load_0": cstring_vas(image, _LOADSTART_ANCHORS[0]),
-        "load_1": cstring_vas(image, _LOADSTART_ANCHORS[1]),
-        "load_2": cstring_vas(image, _LOADSTART_ANCHORS[2]),
-        "load_3": cstring_vas(image, _LOADSTART_ANCHORS[3]),
-        "index_cc": cstring_vas(image, _ANCHOR_INDEX_CC, path_prefix=True),
-        "onload_name": cstring_vas(image, _ANCHOR_LOADSTART_NAME),
-        "filter": cstring_vas(image, _ANCHOR_FILTER),
-        "drop_non_dict": cstring_vas(image, _ANCHOR_DROP_NON_DICT),
-        "filter_applet": cstring_vas(image, _ANCHOR_FILTER_APPLET, path_prefix=True),
-        "filter_base": cstring_vas(image, _ANCHOR_FILTER_BASE, path_prefix=True),
-        "cast_to_json": cstring_vas(image, _ANCHOR_CAST_TO_JSON),
-        "devtools_cc": cstring_vas(image, _ANCHOR_DEVTOOLS_CC, path_prefix=True),
-        "ascii_9421": cstring_vas(image, _ASCII_9421),
+        "load_0": cstring_vas(image, LOADSTART_ANCHORS[0]),
+        "load_1": cstring_vas(image, LOADSTART_ANCHORS[1]),
+        "load_2": cstring_vas(image, LOADSTART_ANCHORS[2]),
+        "load_3": cstring_vas(image, LOADSTART_ANCHORS[3]),
+        "index_cc": cstring_vas(image, ANCHOR_INDEX_CC, path_prefix=True),
+        "onload_name": cstring_vas(image, ANCHOR_LOADSTART_NAME),
+        "filter": cstring_vas(image, ANCHOR_FILTER),
+        "drop_non_dict": cstring_vas(image, ANCHOR_DROP_NON_DICT),
+        "filter_applet": cstring_vas(image, ANCHOR_FILTER_APPLET, path_prefix=True),
+        "filter_base": cstring_vas(image, ANCHOR_FILTER_BASE, path_prefix=True),
+        "cast_to_json": cstring_vas(image, ANCHOR_CAST_TO_JSON),
+        "devtools_cc": cstring_vas(image, ANCHOR_DEVTOOLS_WS, path_prefix=True),
+        "ascii_9421": cstring_vas(image, ANCHOR_9421),
     }
     all_targets = {v for vas in va_map.values() for v in vas}
     if not all_targets:

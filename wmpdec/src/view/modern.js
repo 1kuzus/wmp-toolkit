@@ -1,8 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
-const path = require('node:path').posix;
-const { literal, clean, walk } = require('../static');
+const { literal, clean, walk, relativePath } = require('../static');
 const {
   key,
   field,
@@ -28,19 +26,19 @@ const text = (n) => {
   return n.value;
 };
 const missing = (n) => !n || n.name === 'undefined' || n.value === null;
+
 function attr(name, v) {
   if (!name || /[\s<>"'=]/.test(name)) throw Error('Invalid attribute ' + name);
   return ' ' + name + (v === undefined ? '' : '="' + v + '"');
 }
+
 const raw = (name, s) => attr(name, escape(s));
-const relative = (file, dep) => {
-  const p = path.relative(path.dirname(file), clean(dep));
-  return p.startsWith('.') ? p : './' + p;
-};
+
 function tag(name, props, children) {
   if (!name || /[\s<>"'=\/]/.test(name)) throw Error('Invalid element name');
   return { name, props, children };
 }
+
 function print(nodes, depth = 0, inline = false) {
   // Preserve adjacent text, including mixed text and inline elements.
   const indent = inline ? '' : '  '.repeat(depth);
@@ -63,9 +61,11 @@ function event(args) {
   const name = text(args[1]);
   return prefix + (capture || mutate || /[-:]/.test(name) ? ':' : '') + name;
 }
+
 function entry(name, v) {
   return { name, text: attr(name, v) };
 }
+
 function unwrapClassCond(node) {
   if (node?.type !== 'ConditionalExpression') return null;
   if (
@@ -83,6 +83,7 @@ function unwrapClassCond(node) {
     cond: { type: 'ConditionalExpression', test: node.test, consequent: node.consequent, alternate: nested.cond },
   };
 }
+
 function classList(arr, env) {
   if (arr?.type !== 'ArrayExpression') throw Error('Invalid class list');
   const staticNames = [];
@@ -102,6 +103,7 @@ function classList(arr, env) {
   if (staticNames.length) out.unshift(entry('class', escape(staticNames.join(' '))));
   return out;
 }
+
 function styleList(arr, env) {
   if (arr?.type !== 'ArrayExpression' || arr.elements.length % 2 !== 0) throw Error('Invalid style list');
   const out = [];
@@ -115,6 +117,7 @@ function styleList(arr, env) {
   }
   return out;
 }
+
 function writeAttribute(call, env) {
   const [node, k, v, extra] = call.arguments;
   const op = role(call.callee, env);
@@ -210,6 +213,7 @@ function statements(n, env, visit, alternate, stop) {
   }
   throw Error('Unexpected creation statement ' + n.type);
 }
+
 function attributes(fn, outer, stop, warn) {
   if (missing(fn)) return '';
   const { node, env } = resolve(fn, outer);
@@ -233,6 +237,7 @@ function attributes(fn, outer, stop, warn) {
   );
   return out;
 }
+
 function selectBranches(test, selector, env, draw) {
   // A conditional key encodes a sequence of branch numbers. Match each
   // number to its predicate instead of printing the generated local.
@@ -262,6 +267,7 @@ function selectBranches(test, selector, env, draw) {
   if (keyExpr.node?.type !== 'Literal') throw Error('Unmatched conditional branch');
   return blocks;
 }
+
 function render(fn, group, ctx) {
   const env = scope(group, fn, ['renderer', 'create', 'data', 'updates', 'bindings']);
   let root;
@@ -371,7 +377,7 @@ function render(fn, group, ctx) {
           if (invoke.callee.type === 'CallExpression' && invoke.callee.arguments[0]?.value === '') {
             const groupRef = resolve(invoke.callee.callee, e).node;
             if (role(groupRef.object, e) !== 'groups') throw Error('Unknown include');
-            add(tag('include', raw('src', relative(ctx.name, field(groupRef) + '.wxml')), []));
+            add(tag('include', raw('src', relativePath(ctx.name, field(groupRef) + '.wxml')), []));
           } else {
             const get = resolve(invoke.callee, e).node;
             if (!selector || role(get.callee, e) !== 'lookup' || get.arguments[0]?.name !== selector.name)
@@ -504,8 +510,8 @@ function confirmEmpty(fn, env) {
     if (s.type === 'EmptyStatement') return true;
     if (s.expression?.type === 'CallExpression' && role(s.expression.callee, env) === 'group')
       return !missing(s.expression.arguments[0]);
-    const a = s.expression,
-      x = a?.right;
+    const a = s.expression;
+    const x = a?.right;
     if (a?.type !== 'AssignmentExpression' || a.operator !== '=' || !a.left.name) return false;
     return (
       (x.type === 'Identifier' && x.name === 'undefined') ||
@@ -521,6 +527,7 @@ function confirmEmpty(fn, env) {
     );
   });
 }
+
 function isFnFilter(node) {
   if (!isFn(node) || node.params.length !== 1 || node.params[0].type !== 'Identifier') return false;
   const param = node.params[0].name;
@@ -546,6 +553,7 @@ function isFnFilter(node) {
   const isFnLit = (x) => x.type === 'Literal' && x.value === 'function';
   return (isTypeof(test.left) && isFnLit(test.right)) || (isFnLit(test.left) && isTypeof(test.right));
 }
+
 function register(callback) {
   const env = scope(null, callback, [
     'groups',
@@ -567,12 +575,13 @@ function register(callback) {
     }
   return env;
 }
+
 function moduleRef(init, group, ctx, links, scripts) {
   const target = init.callee;
   let id, alias;
   if (target.type === 'MemberExpression' && role(target.object, group) === 'scripts') {
     id = clean(field(target));
-    const src = relative(ctx.name, id + '.wxs');
+    const src = relativePath(ctx.name, id + '.wxs');
     alias = [...links.values()].find((m) => m.src === src)?.module;
     if (!alias) {
       alias = 'wxs' + links.size;
@@ -610,16 +619,17 @@ function moduleRef(init, group, ctx, links, scripts) {
   } else throw Error('Unknown module initializer');
   return { local: alias };
 }
+
 function restore({ node, env, name, scope: prefix, source }, links, scripts, warn) {
   if (node.type !== 'CallExpression' || !isFn(node.callee)) throw Error('Unknown group factory');
   const body = node.callee.body.body;
   const result = body?.find((s) => s.type === 'ReturnStatement')?.argument;
-  const exports = result?.arguments?.[1]?.properties?.find((p) => key(p.key) === '_')?.value;
-  if (!exports?.name) throw Error('Missing exported template table');
+  const exported = result?.arguments?.[1]?.properties?.find((p) => key(p.key) === '_')?.value;
+  if (!exported?.name) throw Error('Missing exported template table');
   const group = Object.create(env);
   const ctx = { name: name.slice(prefix.length), scope: prefix, source, warn, budget: 100000 };
-  const deps = new Set(),
-    templates = new Map();
+  const deps = new Set();
+  const templates = new Map();
   for (const s of body) {
     if (s.type === 'VariableDeclaration') {
       for (const d of s.declarations) {
@@ -636,7 +646,7 @@ function restore({ node, env, name, scope: prefix, source }, links, scripts, war
       }
     } else if (s.type === 'ExpressionStatement') {
       const { left, right } = s.expression;
-      if (left?.object?.name !== exports.name || !isFn(right) || typeof field(left) !== 'string')
+      if (left?.object?.name !== exported.name || !isFn(right) || typeof field(left) !== 'string')
         throw Error('Unknown template definition');
       templates.set(field(left), right);
     } else if (!['ReturnStatement', 'EmptyStatement'].includes(s.type)) throw Error('Unknown template group');
@@ -649,7 +659,7 @@ function restore({ node, env, name, scope: prefix, source }, links, scripts, war
     else nodes.push(...children);
   }
   const imports = ctx.calls
-    ? [...deps].map((dep) => tag('import', raw('src', relative(ctx.name, dep + '.wxml')), []))
+    ? [...deps].map((dep) => tag('import', raw('src', relativePath(ctx.name, dep + '.wxml')), []))
     : [];
   const content = print(
     [...imports, ...nodes],
@@ -658,4 +668,5 @@ function restore({ node, env, name, scope: prefix, source }, links, scripts, war
   );
   return { content: content ? content + '\n' : '', empty: nodes.length === 0 };
 }
+
 module.exports = { register, restore };

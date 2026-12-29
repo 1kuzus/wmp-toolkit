@@ -1,7 +1,7 @@
 import bisect
 import struct
 
-from configure.extract_x64 import extract_x64, leaf_end_to_int3
+from configure.extract_x64 import X64BinaryImage, extract_x64
 
 _DIR_EXCEPTION = 3
 
@@ -14,7 +14,7 @@ def _u32(data, off):
     return struct.unpack_from("<I", data, off)[0]
 
 
-class _PeImage:
+class _PeImage(X64BinaryImage):
     addr_mask = 0xFFFFFFFF
 
     def __init__(self, data):
@@ -82,16 +82,6 @@ class _PeImage:
                 return va + (foff - raw)
         return None
 
-    def in_text(self, rva):
-        return self.text_va <= rva < self.text_va + self.text_size
-
-    def cstring_at(self, rva):
-        off = self.va_to_off(rva)
-        if off is None:
-            return b""
-        end = self.data.find(b"\x00", off)
-        return self.data[off:end if end >= 0 else off]
-
     def containing_fn(self, rva):
         i = bisect.bisect_right(self._func_starts, rva) - 1
         if i >= 0:
@@ -99,24 +89,6 @@ class _PeImage:
             if b <= rva < e:
                 return b, e
         return None
-
-    def span(self, rva):
-        fn = self.containing_fn(rva)
-        if fn and fn[0] == rva:
-            return fn
-        end = leaf_end_to_int3(self, rva, limit=0x80)
-        if fn:
-            end = min(end, fn[1])
-        return rva, end
-
-    def span_full(self, rva):
-        fn = self.containing_fn(rva)
-        if fn and fn[0] == rva:
-            return fn
-        end = leaf_end_to_int3(self, rva, limit=0x100)
-        if fn:
-            end = min(end, fn[1])
-        return rva, end
 
 
 def extract_pe(binary):

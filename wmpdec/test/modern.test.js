@@ -1,9 +1,8 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const recover = require('../src/view');
+const recoverViews = require('../src/view');
 
 // Build source strings for the public view entry point. The fixture callbacks
 // are never evaluated, and intentionally use non-WCC names and nested scopes.
@@ -20,6 +19,7 @@ function register(entries) {
     )
     .join(',')}}});`;
 }
+
 function render(children, setup = '', alias = '') {
   return `table[${JSON.stringify(alias)}]=(api,mount,data,updates,bindings)=>{
     ${setup}
@@ -27,14 +27,15 @@ function render(children, setup = '', alias = '') {
     return {B:bindings,C:tree}
   };`;
 }
+
 function run(source, entries = {}) {
   const files = new Map(
     Object.entries({ 'page-frame.html': source, ...entries }).map(([name, code]) => [name, Buffer.from(code)])
   );
-  const out = new Map(),
-    states = new Map(),
-    warnings = [];
-  recover({
+  const out = new Map();
+  const states = new Map();
+  const warnings = [];
+  recoverViews({
     files,
     emit(name, text) {
       assert(!out.has(name), 'duplicate output ' + name);
@@ -146,8 +147,8 @@ test('nested loops keep both items and indices distinct from data and update fie
     ...xml.matchAll(/wx:for="{{(.+?)}}" wx:for-item="(\w+)" wx:for-index="(\w+)" wx:key="(.+?)"/g),
   ];
   assert.equal(loops.length, 2);
-  const [, list, row, i, key] = loops[0],
-    [, cells, cell, j, innerKey] = loops[1];
+  const [, list, row, i, key] = loops[0];
+  const [, cells, cell, j, innerKey] = loops[1];
   assert.equal(new Set(['item', 'index', row, i, cell, j]).size, 6);
   assert.deepEqual([list, key, cells, innerKey], ['rows', 'id', row + '.cells', '*this']);
   assert.ok(xml.includes(`data-row-id="{{${row}.id}}" data-column="{{${j}}}" mark:position="{{${i}}}"`));

@@ -1,4 +1,5 @@
 'use strict';
+
 const { canonical } = require('./archive');
 
 // A shared registration names a provider, while the archive may put its
@@ -9,6 +10,7 @@ const plugin = /^(.*\/)?(__plugin__\/[^/]+\/)/;
 function scopeOf(file) {
   return file.match(/^__extended__\/[^/]+\//)?.[0] || file.match(plugin)?.[0] || '';
 }
+
 function scoped(scope, name) {
   if (!scope || name.startsWith(scope)) return name;
   const alias = '__plugin__/' + scope.split('/').at(-2) + '/';
@@ -76,4 +78,5 @@ function pluginLayout(files, ...manifests) {
   }
   return { route, targets };
 }
+
 module.exports = { pluginLayout, scopeOf, scoped };

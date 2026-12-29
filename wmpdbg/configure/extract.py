@@ -15,7 +15,7 @@ def _omit_none(result):
 
 
 def extract_mac(binary):
-    from configure.extract_macho import extract_arm64
+    from configure.extract_macho import extract_macho
 
     src = Path(binary)
     with src.open("rb") as f:
@@ -24,9 +24,9 @@ def extract_mac(binary):
         with tempfile.TemporaryDirectory(prefix="wmpdbg-extract-") as td:
             dst = Path(td) / "WeChatAppEx_arm64"
             subprocess.check_call(["lipo", str(src), "-thin", "arm64", "-output", str(dst)])
-            result = extract_arm64(dst)
+            result = extract_macho(dst)
     else:
-        result = extract_arm64(src)
+        result = extract_macho(src)
     return _omit_none(result)
 
 

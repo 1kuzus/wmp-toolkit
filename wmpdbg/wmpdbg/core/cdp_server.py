@@ -148,7 +148,7 @@ class CdpWebSocketServer:
         out["auxData"] = aux
         return out
 
-    def _on_cdp_out(self, context_key, cdp_json_str):
+    def _on_cdp_out(self, cdp_json_str):
         try:
             obj = json.loads(cdp_json_str)
         except Exception:
@@ -226,7 +226,7 @@ class CdpWebSocketServer:
 
     def _reset_backend_agents(self):
         methods = _DISCONNECT_DISABLES_PASSTHROUGH if self.passthrough else _DISCONNECT_DISABLES_COMMON
-        self.provider.send_sequence("", [self._inject_disable_msg(m) for m in methods])
+        self.provider.send_sequence([self._inject_disable_msg(m) for m in methods])
 
     async def _handler(self, websocket):
         self._clients.add(websocket)
@@ -270,11 +270,10 @@ class CdpWebSocketServer:
                 if disable is not None and enable_key not in seen_enables:
                     seen_enables.add(enable_key)
                     self.provider.send_sequence(
-                        "",
                         [self._inject_disable_msg(disable, session_id=session_id), message],
                     )
                 else:
-                    self.provider.send("", message)
+                    self.provider.send(message)
         except Exception as e:
             log.info("DevTools disconnected: %s", e)
         finally:
@@ -289,7 +288,7 @@ class CdpWebSocketServer:
         self.provider.start(self._on_cdp_out)
         self._server = await serve(
             self._handler,
-            "0.0.0.0",
+            self.host,
             self.port,
             max_size=32 * 1024 * 1024,
             process_request=self._process_request,

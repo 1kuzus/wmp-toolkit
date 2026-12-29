@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from configure.schema import RADIUM_KEYS, TARGET_OSNAME, apply, missing
+from configure.schema import TARGET_OSNAME, apply, missing
 
 _CONFIG = Path(__file__).resolve().parent.parent / "config.json"
 
@@ -26,12 +26,28 @@ def _write_config(config):
 def _binary_and_build(located, args):
     build = str(args.build or located.get("build") or "") or None
     if args.binary:
-        return Path(args.binary), build
+        return args.binary, build
     raw = located.get("binary")
     return (Path(raw) if raw else None), build
 
 
-def _commit(osname, build, extracted, target):
+def _run_extract(target, binary, build, extractor, build_missing_msg, binary_missing_msg):
+    print(f"[configure] {target} build={build or '?'}", flush=True)
+    if not build:
+        print(build_missing_msg, flush=True)
+        return 2
+    if not binary or not binary.exists():
+        print(binary_missing_msg, flush=True)
+        return 2
+
+    print(f"[configure] extracting from {binary}", flush=True)
+    try:
+        extracted = extractor(binary)
+    except Exception as e:
+        print(f"[configure] extraction failed: {e}", flush=True)
+        return 2
+
+    osname = TARGET_OSNAME[target]
     got = [k for k in extracted if not str(k).startswith("__")]
     absent = missing(extracted)
     config = _load_config()
@@ -52,21 +68,14 @@ def _configure_mac(args):
     from configure.locate import locate_mac
 
     binary, build = _binary_and_build(locate_mac(), args)
-    print(f"[configure] mac build={build or '?'}", flush=True)
-    if not build:
-        print("[configure] cannot detect the WeChatAppEx build; pass --build <build> or install WeChat", flush=True)
-        return 2
-    if not binary or not binary.exists():
-        print("[configure] WeChatAppEx Framework not found; pass --binary <path> or check the path", flush=True)
-        return 2
-
-    print(f"[configure] extracting from {binary}", flush=True)
-    try:
-        extracted = extract_mac(binary)
-    except Exception as e:
-        print(f"[configure] extraction failed: {e}", flush=True)
-        return 2
-    return _commit(TARGET_OSNAME["mac"], build, extracted, "mac")
+    return _run_extract(
+        "mac",
+        binary,
+        build,
+        extract_mac,
+        "[configure] cannot detect the WeChatAppEx build; pass --build <build> or install WeChat",
+        "[configure] WeChatAppEx Framework not found; pass --binary <path> or check the path",
+    )
 
 
 def _configure_windows(args):
@@ -74,21 +83,14 @@ def _configure_windows(args):
     from configure.locate import locate_windows
 
     binary, build = _binary_and_build(locate_windows(build=args.build), args)
-    print(f"[configure] windows build={build or '?'}", flush=True)
-    if not build:
-        print("[configure] cannot detect the Radium build; open a mini-program once or pass --build <build>", flush=True)
-        return 2
-    if not binary or not binary.exists():
-        print("[configure] flue.dll not found; open a mini-program once or pass --binary <path> or check the path", flush=True)
-        return 2
-
-    print(f"[configure] extracting from {binary}", flush=True)
-    try:
-        extracted = extract_windows(binary)
-    except Exception as e:
-        print(f"[configure] extraction failed: {e}", flush=True)
-        return 2
-    return _commit(TARGET_OSNAME["windows"], build, extracted, "windows")
+    return _run_extract(
+        "windows",
+        binary,
+        build,
+        extract_windows,
+        "[configure] cannot detect the Radium build; open a mini-program once or pass --build <build>",
+        "[configure] flue.dll not found; open a mini-program once or pass --binary <path> or check the path",
+    )
 
 
 def _configure_linux(args):
@@ -98,23 +100,16 @@ def _configure_linux(args):
 
     located = {} if (args.binary and args.build) else locate_linux(build=args.build)
     binary, build = _binary_and_build(located, args)
-    if not build and binary and Path(binary).exists():
+    if not build and binary and binary.exists():
         build = elf_build_tag(binary)
-    print(f"[configure] linux build={build or '?'}", flush=True)
-    if not binary or not Path(binary).exists():
-        print("[configure] WeChatAppEx ELF not found; open a mini-program once or pass --binary <path>", flush=True)
-        return 2
-    if not build:
-        print("[configure] cannot detect the WeChatAppEx build; pass --build <build>", flush=True)
-        return 2
-
-    print(f"[configure] extracting from {binary}", flush=True)
-    try:
-        extracted = extract_linux(Path(binary))
-    except Exception as e:
-        print(f"[configure] extraction failed: {e}", flush=True)
-        return 2
-    return _commit(TARGET_OSNAME["linux"], build, extracted, "linux")
+    return _run_extract(
+        "linux",
+        binary,
+        build,
+        extract_linux,
+        "[configure] cannot detect the WeChatAppEx build; pass --build <build>",
+        "[configure] WeChatAppEx ELF not found; open a mini-program once or pass --binary <path>",
+    )
 
 
 def main(argv=None):

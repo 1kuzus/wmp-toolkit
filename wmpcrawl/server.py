@@ -37,7 +37,7 @@ GET /batchappinfo?appid=<id1>[,<id2>,...]
   ------------  --------  -------  -------------------------------------------
   appid         yes       -        单个或逗号分隔多个 AppID
   package_type  no        0        包类型 (整数)
-  module        no        null     模块名 (字符串)
+  module        no        -        模块名 (字符串)
   encrypt       no        0        0=明文v0, 1=混合加密v1
   version       no        0        版本 (整数, 0=拉取最新版)
 
@@ -97,7 +97,6 @@ GET /batchappinfo?appid=<id1>[,<id2>,...]
     GET /batchappinfo?appid=wx1...,wx2...
 """
 
-import frida
 import json
 import os
 import re
@@ -105,8 +104,10 @@ import sys
 import threading
 import time
 import uuid
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import frida
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HOOK_JS = os.path.join(SCRIPT_DIR, "hook.js")
@@ -162,11 +163,8 @@ def on_message(message, _data):
         print(f"[js] {payload.get('message', '')}", flush=True)
 
 
-# ── RPC ──
-# hook 的 RPC 导出分两类 (命名约定见 hook.js 文件头):
-#   trigger_*  异步: 派发 CGI 后立即返回 id, 结果经 send 消息回传
-#   fetch_*    同步: 阻塞至 CGI 返回, 结果即 RPC 返回值
-# Frida 在 hook 的 JS 线程上逐个执行 RPC, 并发请求会在 hook 侧排队.
+# RPC
+
 
 def call_rpc(method: str, *args, timeout: float) -> dict:
     deadline = time.monotonic() + timeout
@@ -196,7 +194,8 @@ def call_rpc(method: str, *args, timeout: float) -> dict:
     return result[0] or {"error": "empty result"}
 
 
-# ── 搜索 ──
+# 搜索
+
 
 def search(keyword: str, offset: int = 0) -> dict:
     # 先登记再派发: hook 派发失败时, searchResult 会先于 RPC 返回到达
@@ -291,7 +290,8 @@ def _parse_ad_item(item: dict) -> dict | None:
     }
 
 
-# ── 包下载 ──
+# 包下载
+
 
 def parse_appids(raw_values: list[str]) -> list[str]:
     app_ids: list[str] = []
@@ -301,6 +301,10 @@ def parse_appids(raw_values: list[str]) -> list[str]:
             if aid:
                 app_ids.append(aid)
     return app_ids
+
+
+def format_appid_preview(app_ids: list[str]) -> str:
+    return app_ids[0] if len(app_ids) == 1 else f"{app_ids[0]}...({len(app_ids)})"
 
 
 def fetch_pkg(
@@ -319,7 +323,8 @@ def fetch_pkg(
     return call_rpc("fetch_pkg", app_ids, opts, timeout=PKG_TIMEOUT)
 
 
-# ── appinfo ──
+# appinfo
+
 
 def parse_attrs(attrs: list[dict]) -> dict:
     parsed = {}
@@ -336,16 +341,16 @@ def parse_attrs(attrs: list[dict]) -> dict:
     return parsed
 
 
-def fetch_appinfo(app_id: str) -> dict:
-    raw = call_rpc("fetch_appinfo", app_id, timeout=APPINFO_TIMEOUT)
+def fetch_app_info(app_id: str) -> dict:
+    raw = call_rpc("fetch_app_info", app_id, timeout=APPINFO_TIMEOUT)
     if raw.get("error"):
         return raw
 
     return {"appId": app_id, "attrs": parse_attrs(raw.get("attrs", []))}
 
 
-def fetch_batch_appinfo(app_ids: list[str]) -> dict:
-    raw = call_rpc("fetch_batch_appinfo", app_ids, timeout=BATCH_APPINFO_TIMEOUT)
+def fetch_batch_app_info(app_ids: list[str]) -> dict:
+    raw = call_rpc("fetch_batch_app_info", app_ids, timeout=BATCH_APPINFO_TIMEOUT)
     if raw.get("error"):
         return raw
 
@@ -356,7 +361,8 @@ def fetch_batch_appinfo(app_ids: list[str]) -> dict:
     return {"items": items}
 
 
-# ── HTTP 服务 ──
+# HTTP 服务
+
 
 class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name == "posix"
@@ -417,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "package_type/encrypt/version 必须为整数"}, 400)
                 return
             module = params.get("module", [None])[0]
-            preview = app_ids[0] if len(app_ids) == 1 else f"{app_ids[0]}...({len(app_ids)})"
+            preview = format_appid_preview(app_ids)
             print(
                 f"[pkg] count={len(app_ids)} appid={preview} pt={package_type} mod={module} enc={encrypt} ver={version}",
                 flush=True,
@@ -430,13 +436,13 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/appinfo":
-            app_id = params.get("appid", [None])[0]
+            app_id = (params.get("appid", [""])[0] or "").strip()
             if not app_id:
                 self._json({"error": "缺少参数 appid"}, 400)
                 return
             print(f"[appinfo] appid={app_id}", flush=True)
             try:
-                result = fetch_appinfo(app_id)
+                result = fetch_app_info(app_id)
                 self._json(result)
             except Exception as e:
                 self._json({"error": str(e)})
@@ -447,10 +453,10 @@ class Handler(BaseHTTPRequestHandler):
             if not app_ids:
                 self._json({"error": "缺少参数 appid"}, 400)
                 return
-            preview = app_ids[0] if len(app_ids) == 1 else f"{app_ids[0]}...({len(app_ids)})"
+            preview = format_appid_preview(app_ids)
             print(f"[batchappinfo] count={len(app_ids)} appid={preview}", flush=True)
             try:
-                result = fetch_batch_appinfo(app_ids)
+                result = fetch_batch_app_info(app_ids)
                 self._json(result)
             except Exception as e:
                 self._json({"error": str(e)})
@@ -522,7 +528,7 @@ def start_frida():
     print(f"[spawn] pid={pid}")
     session = device.attach(pid)
 
-    def on_detached(reason, crash):
+    def on_detached(reason, _crash):
         print(f"[detached] {reason}", flush=True)
         if not init_event.is_set():
             init_result.clear()
@@ -534,14 +540,14 @@ def start_frida():
 
     session.on("detached", on_detached)
 
-    console_bridge = """
-    (function() {
-        console.log = function() {
-            send({type: "log", message: Array.prototype.slice.call(arguments).join(" ")});
+    console_bridge = """'use strict';
+    (() => {
+        console.log = (...args) => {
+            send({type: "log", message: args.join(" ")});
         };
     })();
     """
-    symbols_bootstrap = f"var SYMBOLS = {json.dumps(symbols, ensure_ascii=False)};\n"
+    symbols_bootstrap = f"const SYMBOLS = {json.dumps(symbols, ensure_ascii=False)};\n"
     with open(HOOK_JS, encoding="utf-8") as f:
         js_code = f.read()
 
